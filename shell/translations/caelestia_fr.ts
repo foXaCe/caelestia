@@ -2430,7 +2430,7 @@
     </message>
     <message>
         <source>Status icons</source>
-        <translation>Icônes de statut</translation>
+        <translation>Icônes d&apos;état</translation>
     </message>
     <message>
         <source>Add entry</source>
@@ -2658,7 +2658,7 @@
     </message>
     <message>
         <source>Status icons</source>
-        <translation>Icônes de statut</translation>
+        <translation>Icônes d&apos;état</translation>
     </message>
     <message>
         <source>CPU sensor not detected</source>
@@ -3327,7 +3327,7 @@
     </message>
     <message>
         <source>Status icons</source>
-        <translation>Icônes de statut</translation>
+        <translation>Icônes d&apos;état</translation>
     </message>
     <message>
         <source>Afternoon start time</source>
@@ -8198,7 +8198,7 @@
     </message>
     <message>
         <source>Restart Shell</source>
-        <translation>Redémarrer Shell</translation>
+        <translation>Redémarrer le shell</translation>
     </message>
     <message>
         <source>Rearrange toggles with drag handles</source>
@@ -8225,7 +8225,7 @@
     </message>
     <message>
         <source>Keep awake</source>
-        <translation>Garder éveillé</translation>
+        <translation>Empêcher la veille</translation>
     </message>
     <message>
         <source>Wallpaper</source>
@@ -10349,7 +10349,7 @@
     </message>
     <message>
         <source>Status icons</source>
-        <translation>Icônes de statut</translation>
+        <translation>Icônes d&apos;état</translation>
     </message>
     <message>
         <source>Greeting display, popout</source>
@@ -10650,7 +10650,7 @@
     </message>
     <message>
         <source>Restart Shell</source>
-        <translation>Redémarrer Shell</translation>
+        <translation>Redémarrer le shell</translation>
     </message>
     <message>
         <source>Layers opacity</source>
@@ -11157,7 +11157,7 @@
     </message>
     <message>
         <source>Desktop Lyrics</source>
-        <translation>Paroles du bureau</translation>
+        <translation>Paroles sur le bureau</translation>
     </message>
     <message>
         <source>Command</source>
@@ -12750,7 +12750,7 @@ Vérifiez que %3 affiche le même code avant l&apos;envoi : %4</translation>
     </message>
     <message>
         <source>Checking…</source>
-        <translation>Vérification en cours</translation>
+        <translation>Vérification en cours…</translation>
     </message>
     <message>
         <source>OpenAI-compatible gateway; one key for models from multiple vendors</source>
@@ -14018,7 +14018,7 @@ Vérifiez que %3 affiche le même code avant l&apos;envoi : %4</translation>
     </message>
     <message>
         <source>System Settings</source>
-        <translation>Paramètres du système</translation>
+        <translation>Réglages du système</translation>
     </message>
     <message>
         <source>Drag to rearrange or disable</source>
@@ -14377,7 +14377,7 @@ Vérifiez que %3 affiche le même code avant l&apos;envoi : %4</translation>
     </message>
     <message>
         <source>System Settings</source>
-        <translation>Paramètres du système</translation>
+        <translation>Réglages du système</translation>
     </message>
     <message>
         <source>Widget Outlines</source>
@@ -14710,7 +14710,7 @@ Vérifiez que %3 affiche le même code avant l&apos;envoi : %4</translation>
     </message>
     <message>
         <source>Restart Shell</source>
-        <translation>Redémarrer Shell</translation>
+        <translation>Redémarrer le shell</translation>
     </message>
 </context>
 <context>
@@ -15790,7 +15790,7 @@ Cliquez pour recommencer</translation>
     <message>
         <source>Y O U   W I N !
 Now go touch grass</source>
-        <translation>Y O U   W I N !
+        <translation>V O U S   G A G N E Z !
 Allez maintenant prendre l&apos;air</translation>
     </message>
     <message>
@@ -16206,7 +16206,7 @@ Cliquez pour continuer</translation>
     </message>
     <message>
         <source>Calculating...</source>
-        <translation>Calcul en cours</translation>
+        <translation>Calcul en cours…</translation>
     </message>
     <message>
         <source>Type an expression to calculate</source>
@@ -16358,7 +16358,7 @@ Cliquez pour continuer</translation>
     <name>BarIconMeta</name>
     <message>
         <source>Keep awake</source>
-        <translation>Garder éveillé</translation>
+        <translation>Empêcher la veille</translation>
     </message>
     <message>
         <source>Device battery</source>
@@ -16417,7 +16417,7 @@ Cliquez pour continuer</translation>
     <name>KeepAwakeWidget</name>
     <message>
         <source>Keep awake</source>
-        <translation>Garder éveillé</translation>
+        <translation>Empêcher la veille</translation>
     </message>
 </context>
 <context>

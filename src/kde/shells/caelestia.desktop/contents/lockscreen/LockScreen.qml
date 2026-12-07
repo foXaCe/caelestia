@@ -20,7 +20,8 @@ Item {
     // and follow the session language.
     Component.onCompleted: {
         const base = Platform.StandardPaths.writableLocation(Platform.StandardPaths.GenericConfigLocation);
-        Translations.extraSearchPaths = ["file://" + base + "/quickshell/caelestia/translations"];
+        // writableLocation() already returns a file:// URL.
+        Translations.extraSearchPaths = [base + "/quickshell/caelestia/translations"];
         Translations.language = "system";
     }
 
