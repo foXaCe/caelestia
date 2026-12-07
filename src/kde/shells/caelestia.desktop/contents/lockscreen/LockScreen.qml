@@ -1,6 +1,8 @@
 
 import QtQuick
+import Caelestia
 import Caelestia.Services
+import Qt.labs.platform as Platform
 import M3Shapes
 
 Item {
@@ -12,6 +14,15 @@ Item {
 
     signal clearPassword()
     signal notificationRepeated()
+
+    // kscreenlocker runs in its own process: the shell's translator is not
+    // installed here. Point the Caelestia translator at the user catalogue
+    // and follow the session language.
+    Component.onCompleted: {
+        const base = Platform.StandardPaths.writableLocation(Platform.StandardPaths.GenericConfigLocation);
+        Translations.extraSearchPaths = ["file://" + base + "/quickshell/caelestia/translations"];
+        Translations.language = "system";
+    }
 
     onViewVisibleChanged: {
         if (!viewVisible) {
