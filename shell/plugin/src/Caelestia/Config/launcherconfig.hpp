@@ -42,6 +42,7 @@ class LauncherConfig : public settings::ObjectNode {
 
     CONFIG_PROPERTY(bool, enabled, true)
     CONFIG_PROPERTY(bool, showOnHover, false)
+    CONFIG_PROPERTY(bool, openAtOsLogo, false)
     CONFIG_PROPERTY(int, maxShown, 7)
     CONFIG_PROPERTY(int, maxWallpapers, 9)
     CONFIG_PROPERTY(int, clipboardMaxEntries, 20)
@@ -51,6 +52,7 @@ class LauncherConfig : public settings::ObjectNode {
     CONFIG_PROPERTY(int, dragThreshold, 50)
     CONFIG_PROPERTY(bool, showPowerMenu, true)
     CONFIG_PROPERTY(bool, showBrowseOnEmpty, true)
+    CONFIG_GLOBAL_PROPERTY(bool, krunnerInSearch, false)
     CONFIG_ENUM_PROPERTY(LauncherBrowseLayout, browseLayout, LauncherBrowseLayout::Default)
     CONFIG_ENUM_PROPERTY(LauncherNameOverflow, nameOverflow, LauncherNameOverflow::Tooltip)
     CONFIG_PROPERTY(int, hoverThickness, 10)

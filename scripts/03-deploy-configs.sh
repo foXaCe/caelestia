@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/install-kind.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/kde-backup.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/log.sh"
 
 BUNDLE_DIR="${BUNDLE_DIR:?BUNDLE_DIR not set}"
@@ -11,33 +12,63 @@ DOTS_DIR="$SRC_DIR/dots"
 FISH_DIR="$SRC_DIR/dots-extra"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-kde"
 DEPLOYED_DIR="$CACHE_DIR/deployed"
-BACKUP_DIR_FILE="$CACHE_DIR/backup-dir.txt"
-if [[ -z "${BACKUP_DIR:-}" ]]; then
-    BACKUP_DIR=""
-    if [[ -f "$BACKUP_DIR_FILE" ]]; then
-        BACKUP_DIR="$(cat "$BACKUP_DIR_FILE" 2>/dev/null || true)"
+# BACKUP_DIR is the caller's (caelestia-update names one per run); with none, every run
+# takes its own snapshot. A fresh install reuses the snapshot 00-backup-themes just made,
+# so the uninstaller has one complete pre-install restore point; an update takes its own.
+BACKUP_DIR="${BACKUP_DIR:-}"
+BACKUP_SHARED=0
+BACKUP_IS_INSTALL=0
+if [[ -z "$BACKUP_DIR" ]]; then
+    if [[ "${CAELESTIA_FRESH_INSTALL:-0}" == "1" ]] && ! install_is_packaged && [[ -s "$CACHE_DIR/backup-dir.txt" ]]; then
+        BACKUP_DIR="$(cat "$CACHE_DIR/backup-dir.txt" 2>/dev/null || true)"
+        if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" ]]; then
+            BACKUP_SHARED=1
+            BACKUP_IS_INSTALL=1
+        else
+            BACKUP_DIR=""
+        fi
     fi
-
-    if [[ -n "$BACKUP_DIR" ]]; then
-        case "$BACKUP_DIR" in
-            "$BUNDLE_DIR/backups/"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-            "$CACHE_DIR/backups/"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-            *) BACKUP_DIR="" ;;
-        esac
-    fi
-
-    if [[ -n "$BACKUP_DIR" ]] && [[ ! -d "$BACKUP_DIR" ]]; then
-        BACKUP_DIR=""
-    fi
-
     if [[ -z "$BACKUP_DIR" ]]; then
         if install_is_packaged; then
             BACKUP_DIR="$CACHE_DIR/backups/$(date +%Y%m%d_%H%M%S)"
+            BACKUP_IS_INSTALL=1
         else
             BACKUP_DIR="$BUNDLE_DIR/backups/$(date +%Y%m%d_%H%M%S)"
         fi
+        if [[ "${CAELESTIA_FRESH_INSTALL:-0}" == "1" ]]; then
+            BACKUP_IS_INSTALL=1
+        fi
+        mkdir -p "$BACKUP_DIR"
+        if [[ "$BACKUP_IS_INSTALL" -eq 1 ]]; then
+            printf 'install\n' > "$BACKUP_DIR/install-backup"
+        else
+            # An update snapshot holds the state as it is after installing, not the
+            # desktop the user had before; the uninstaller warns when one is chosen.
+            printf 'update\n' > "$BACKUP_DIR/update-backup"
+        fi
     fi
 fi
+if [[ "$BACKUP_SHARED" -eq 0 ]]; then
+    backup_kde_configs "$BACKUP_DIR" || warn "Could not copy the KDE configuration files into the backup."
+fi
+
+# Snapshots are only useful as a history, so the ones this project keeps are bounded:
+# an update still leaves the install-time copy and a few more behind it.
+prune_old_snapshots() {
+    local root="${1%/}" keep=5
+    local -a snapshots
+    local index
+
+    [[ -d "$root" ]] || return 0
+    shopt -s nullglob
+    snapshots=( "$root"/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9] )
+    shopt -u nullglob
+
+    for ((index = 0; index < ${#snapshots[@]} - keep; index++)); do
+        [[ "${snapshots[$index]}" == "${BACKUP_DIR%/}" ]] && continue
+        rm -rf -- "${snapshots[$index]}"
+    done
+}
 
 echo
 echo ""
@@ -46,6 +77,7 @@ echo ""
 
 mkdir -p "$BACKUP_DIR"
 mkdir -p "$DEPLOYED_DIR"
+prune_old_snapshots "$(dirname -- "$BACKUP_DIR")"
 
 if [[ ! -d "$DOTS_DIR" ]] || [[ -z "$(ls -A "$DOTS_DIR" 2>/dev/null)" ]]; then
     if install_is_packaged; then

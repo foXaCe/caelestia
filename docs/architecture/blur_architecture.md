@@ -37,21 +37,22 @@ BackgroundEffect.blurRegion: Region {
 
 ### `BlurMask` (`shell/modules/drawers/blur/BlurMask.qml`)
 
-A `Region` subtype that wraps three helpers:
+A `Region` subtype that wraps four helpers:
 
 | Helper | Job |
 |---|---|
-| `BlurOffsets` | Computes the panel's on-screen rect, accounting for `blurOffset*`, deform matrix, and per-edge radii (`rTop`, `rBottom`, `rLeft`, `rRight`) |
+| `BlurOffsets` | Computes the integer-snapped on-screen rect (`bX`, `bY`, `bW`, `bH`), accounting for `blurOffset*`, deform matrix, per-edge radii (`rTop`, `rBottom`, `rLeft`, `rRight`), and inverted fillet radius (`ir`) |
 | `BlurBodies` | Emits the main rectangular cross region (`bX`, `bY`, `bW`, `bH`) bounded by `inLeft`, `inRight`, `inTop`, `inBottom` |
-| `BlurCorners` | Emits stepped horizontal rectangular strip regions approximating quarter-circle rounded corners when `blurMask` is enabled |
+| `BlurCorners` | Emits stepped horizontal rectangular strip regions approximating quarter-circle rounded corners when `blurMask` is enabled and the corner radius is `>= 1` |
+| `BlurInvertedCorners` | Emits integer-snapped concave fillet strip regions for `blobGroup`-attached drawers where an anchored edge meets the screen border (`ir > 0`) |
 
 **Required properties:**
 
 | Property | Source |
 |---|---|
 | `target` | The `Item` to blur behind (set to `null` when hidden) |
-| `contentItem` | `root.contentItem` — the layer shell's surface item |
-| `blurOffsetTop/Bottom/Left/Right` | `root.blurOffset*` — per-edge crop for the bar border |
+| `contentItem` | `root.contentItem`: the layer shell's surface item |
+| `blurOffsetTop/Bottom/Left/Right` | `root.blurOffset*`: per-edge crop for the bar border |
 
 **Optional properties** (pulled from `target` automatically if present):
 
@@ -60,13 +61,15 @@ A `Region` subtype that wraps three helpers:
 | `vAnchor` | `"bottom"` | `"top"`, `"bottom"`, `"both"`, or `"none"` |
 | `hAnchor` | `"right"` | `"left"`, `"right"`, `"both"`, or `"none"` |
 | `offsetScale` | `0` | Fraction of the panel's slide-in animation offset already applied |
+| `radius` | `target.radius` / `Surface.panelRounding` | Corner rounding radius (set `Surface.panelRounding` explicitly when `target.radius` differs from `PanelBg`) |
+| `invertedRadius` | `0` | Concave SDF fillet radius (`bar.isIsland ? 0 : Config.border.smoothing`) for `blobGroup`-attached drawers; leave `0` for floating/seamed menus |
 | `deformMatrix` | identity | Transform applied by a `BlobRect` background shape |
 
 > [!NOTE]
 > `vAnchor` and `hAnchor` default to `"bottom"` and `"right"` if omitted on both `target` and `BlurMask`.
 > For floating panels or menus that need rounded corners, you must explicitly set `vAnchor` and `hAnchor` to `"none"` or the appropriate seam anchor.
 
-Setting `target: null` when the panel is closed is important — it collapses the
+Setting `target: null` when the panel is closed is important: it collapses the
 region to zero so KWin stops blurring that area immediately.
 
 ---
@@ -110,8 +113,8 @@ BlurMask {
 
 - For **docked panels sliding from an edge**: Set the edge anchor (e.g. `hAnchor: "left"` for a left-docked sidebar).
 - For **floating popups / menus with 4 rounded corners** (like `Controls.Menu`): Set `vAnchor: "none"` and `hAnchor: "none"` on the target (or pass to `BlurMask`).
-- For **seamed panels / submenus**: Set `vAnchor: "none"` and `hAnchor: opensRight ? "left" : "right"`. This squares off the shared seam while rounding the outer corners.
-- Add `deformMatrix: myPanelBg.deformMatrix` if the panel uses a `BlobRect` background (for animated wave-deform shape panels).
+- For **seamed panels / submenus**: Set `vAnchor: "none"` and `hAnchor: opensRight ? "left" : "right"`. This squares off the shared seam while rounding the outer corners. Leave `invertedRadius` at `0` so the seam edge does not emit concave border fillets.
+- Add `deformMatrix: myPanelBg.deformMatrix` if the panel uses a `BlobRect` background (for animated wave-deform shape panels), and `invertedRadius: bar.isIsland ? 0 : Config.border.smoothing` if the panel merges with the screen border via `blobGroup`.
 
 ### 3. Verify
 
@@ -158,7 +161,10 @@ Wayland protocol surfaces (`wl_region`) only accept collections of axis-aligned 
    Here `inLeft = bX + rLeft`, `inRight = bX + bW - rRight`, `inTop = bY + rTop`, and `inBottom = bY + bH - rBottom`. When an edge radius is `0`, the body region extends all the way to that edge without any inset.
 
 2. **`BlurCorners.qml` (Discretized quarter-circle slices)**:
-   For each corner where the effective radius is non-zero (`rTL`, `rTR`, `rBL`, `rBR`), it generates up to 100 horizontal strip `Region` elements based on the circle formula $x = r \cdot \sqrt{1 - (y/r)^2}$. The number of active strip slices is controlled by `blurSettings.blurQuality`.
+   For each corner where the effective radius is at least 1px (`rTL`, `rTR`, `rBL`, `rBR` `>= 1`), it generates up to 100 horizontal strip `Region` elements based on the circle formula $x = r \cdot \sqrt{1 - (y/r)^2}$. The number of active strip slices is controlled by `blurSettings.blurQuality`.
+
+3. **`BlurInvertedCorners.qml` (Concave `blobGroup` fillets)**:
+   For drawers attached to a single screen-border edge (`ir > 0`, `!isIsland`), it emits integer-snapped strip regions approximating the outward `smin` fillet between the drawer and `BlobInvertedRect`.
 
 When `GlobalConfig.appearance.blurMask` is disabled, `BlurMask` falls back to a single flat bounding rectangle covering `(tX, tY, tW, tH)`.
 
@@ -169,8 +175,8 @@ When `GlobalConfig.appearance.islands` is enabled, edge anchors do not collapse 
 ## Config guards
 
 `BlurMask` and `BlurCorners` internally respect `GlobalConfig.appearance.blur` and
-`GlobalConfig.appearance.blurMask`. You do **not** need to wrap your `BlurMask` in
-a condition — when the user disables blur the component emits zero-sized regions
+`GlobalConfig.appearance.blurMask`. You do not need to wrap your `BlurMask` in
+a condition: when the user disables blur the component emits zero-sized regions
 automatically.
 
 ---
@@ -184,3 +190,4 @@ automatically.
 | [`shell/modules/drawers/blur/BlurOffsets.qml`](../../shell/modules/drawers/blur/BlurOffsets.qml) | Geometry computation |
 | [`shell/modules/drawers/blur/BlurBodies.qml`](../../shell/modules/drawers/blur/BlurBodies.qml) | Main rectangular region |
 | [`shell/modules/drawers/blur/BlurCorners.qml`](../../shell/modules/drawers/blur/BlurCorners.qml) | Rounded-corner mask regions |
+| [`shell/modules/drawers/blur/BlurInvertedCorners.qml`](../../shell/modules/drawers/blur/BlurInvertedCorners.qml) | Concave fillet mask regions for `blobGroup`-attached drawers |

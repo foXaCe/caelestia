@@ -8,6 +8,7 @@ import qs.components
 import qs.components.effects
 import qs.services
 import qs.utils
+import qs.modules.bar
 
 Item {
     id: root
@@ -35,7 +36,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: Tokens.rounding.full
+            radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
 
             gradient: Gradient {
                 orientation: isHorizontal ? Gradient.Horizontal : Gradient.Vertical
@@ -65,7 +66,7 @@ Item {
             anchors.left: parent.left
             anchors.right: isHorizontal ? undefined : parent.right
 
-            radius: Tokens.rounding.full
+            radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
             implicitWidth: isHorizontal ? parent.width / 2 : 0
             implicitHeight: isHorizontal ? 0 : parent.height / 2
             opacity: isHorizontal ? (view.contentX > 0 ? 0 : 1) : (view.contentY > 0 ? 0 : 1)
@@ -83,7 +84,7 @@ Item {
             anchors.right: parent.right
             anchors.left: isHorizontal ? undefined : parent.left
 
-            radius: Tokens.rounding.full
+            radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
             implicitWidth: isHorizontal ? parent.width / 2 : 0
             implicitHeight: isHorizontal ? 0 : parent.height / 2
             opacity: isHorizontal ? (view.contentX < view.contentWidth - parent.width + Tokens.padding.extraSmall ? 0 : 1) : (view.contentY < view.contentHeight - parent.height + Tokens.padding.extraSmall ? 0 : 1)
@@ -206,7 +207,7 @@ Item {
                 implicitHeight: isHorizontal ? view.height : ((view.currentItem as SpecialWsDelegate)?.size ?? 0)
 
                 color: Colours.palette.m3tertiary
-                radius: Tokens.rounding.full
+                radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
 
                 Colouriser {
                     source: view
@@ -349,8 +350,8 @@ Item {
             asynchronous: true
 
             Layout.alignment: isHorizontal ? (Qt.AlignVCenter | Qt.AlignLeft) : (Qt.AlignHCenter | Qt.AlignTop)
-            Layout.preferredWidth: isHorizontal ? Math.round(Tokens.sizes.bar.innerWidth * Math.max(0.6, !isNaN(Config.bar.scale) ? Config.bar.scale : 1.0)) : -1
-            Layout.preferredHeight: isHorizontal ? -1 : Math.round(Tokens.sizes.bar.innerWidth * Math.max(0.6, !isNaN(Config.bar.scale) ? Config.bar.scale : 1.0))
+            Layout.preferredWidth: isHorizontal ? BarWidgets.barThickness : -1
+            Layout.preferredHeight: isHorizontal ? -1 : BarWidgets.barThickness
 
             sourceComponent: ws.icon.length === 1 ? letterComp : iconComp
 

@@ -28,6 +28,8 @@ StyledRect {
     readonly property int textSize: Math.round(effectiveThickness * 0.32)
 
     readonly property color colour: Colours.palette.m3onSurface
+    // Read by the tooltip, which shows on its target's hovered.
+    readonly property bool hovered: appLayer.containsMouse
     readonly property int padding: Tokens.padding.small
 
     readonly property string screenName: root.bar?.screen?.name ?? ""
@@ -35,7 +37,7 @@ StyledRect {
     readonly property bool hasActiveWindow: Boolean(activeWindow && activeWindow.address)
     readonly property string appClass: activeWindow?.class || ""
     readonly property string windowTitle: activeWindow?.title || ""
-    readonly property var desktopEntry: DockManager.resolveEntry(root.appClass)?.entry ?? null
+    readonly property var desktopEntry: DockManager.desktopEntry(root.appClass)
     readonly property string appName: {
         if (!root.hasActiveWindow)
             return qsTr("Desktop");
@@ -102,8 +104,8 @@ StyledRect {
     }
 
     visible: enabled && (!Config.bar.appmenu.autoHide || root.hasActiveWindow)
-    radius: Tokens.rounding.full
-    color: Qt.alpha(Colours.tPalette.m3surfaceContainer, 0.45)
+    color: Qt.alpha(Colours.tPalette.m3surfaceContainer, Config.bar.widgetBackgroundOpacity)
+    radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
     implicitWidth: isHorizontal
         ? Math.max(root.effectiveThickness, (contentLayout.implicitWidth + root.padding * 2))
         : root.barThickness
@@ -116,6 +118,8 @@ StyledRect {
     Component.onCompleted: root.requestIcon()
 
     StateLayer {
+        id: appLayer
+
         anchors.fill: parent
         radius: root.radius
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton

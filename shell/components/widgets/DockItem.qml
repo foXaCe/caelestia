@@ -18,7 +18,8 @@ Item {
 
     required property int index
     required property string appId
-    property var modelData: DockManager.modelDataMap[appId] || DockManager.modelDataArray[index]
+    property string screenName: ""
+    property var tile: DockManager.tileFor(root.screenName, root.appId, root.sourcePanel)
 
     property real itemSize: 48
     property real iconSize: 32
@@ -27,28 +28,36 @@ Item {
     property bool activeIndicators: true
     property string indicatorStyle: "pill"
     readonly property real indicatorThickness: Math.max(2, Math.round(root.iconSize * 0.08 * root.currentScale))
+    readonly property real dpr: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
+    readonly property int iconCacheExtent: Math.round(root.iconSize * Math.max(1, root.maxMagnification) * root.dpr)
     property string position: "bottom"
     property bool isHorizontal: root.position === "top" || root.position === "bottom"
     property real magnificationScale: 1.0
+    property real maxMagnification: 1.0
+    // The bar's dock has no room to grow into: its tiles keep their size and only the
+    // icon grows inside them. Growing the tiles would also push the neighbours along
+    // under the pointer, which changes the hovered tile and makes the row flicker.
+    property bool fixedTile: false
     property bool isHovered: false
     property string sourcePanel: "dockPanel"
     property var popouts: null
     property var listView: null
 
     property string launchingStyle: Config.dockPanel.launchingStyle ?? "circle"
-    readonly property bool isLaunching: root.modelData ? Boolean(DockManager.launchingApps[root.modelData.appClass || root.modelData.id]) : false
+    readonly property bool isLaunching: root.tile?.isLaunching ?? false
 
     property string labelMode: root.sourcePanel === "dockPanel" ? Config.dockPanel.labelMode : "none"
+    readonly property bool previewOnHover: root.sourcePanel === "dockPanel" ? Config.dockPanel.previewOnHover : Config.bar.dock.previewOnHover
     property bool fixedLabelWidth: root.sourcePanel === "dockPanel" ? Config.dockPanel.fixedLabelWidth : false
     property int labelWidth: root.sourcePanel === "dockPanel" ? Config.dockPanel.labelWidth : 0
     property int maxLabelWidth: root.sourcePanel === "dockPanel" ? Config.dockPanel.maxLabelWidth : 0
     property int labelSize: root.sourcePanel === "dockPanel" ? Config.dockPanel.labelSize : 12
 
     readonly property string labelText: {
-        if (!root.modelData || root.labelMode === "none")
+        if (!root.tile || root.labelMode === "none")
             return "";
         if (root.labelMode === "title") {
-            const tops = root.modelData.toplevels ?? [];
+            const tops = root.tile.toplevels ?? [];
             if (tops.length > 0) {
                 for (let i = 0; i < tops.length; i++) {
                     if (tops[i].focused && tops[i].title)
@@ -57,10 +66,10 @@ Item {
                 if (tops[0] && tops[0].title)
                     return tops[0].title;
             }
-            return root.modelData.entry?.name || root.modelData.appClass || "";
+            return root.tile.entry?.name || root.tile.appClass || "";
         }
         if (root.labelMode === "name") {
-            return root.modelData.entry?.name || root.modelData.appClass || "";
+            return root.tile.entry?.name || root.tile.appClass || "";
         }
         return "";
     }
@@ -78,13 +87,14 @@ Item {
         : root.itemSize
     readonly property real baseHeight: root.itemSize
     property real currentScale: root.magnificationScale
+    readonly property real tileScale: root.fixedTile ? 1.0 : root.currentScale
 
     signal activateRequested()
 
     // Both the item's own hover state and the state layer's enter report the
     // pointer arriving, so the decision to open the preview lives in one place.
     function openDockHover(): void {
-        if (!root.popouts || root.popouts.hoverSuppressed)
+        if (!root.popouts || root.popouts.hoverSuppressed || !root.previewOnHover)
             return;
         if (root.popouts.hasCurrent && root.popouts.currentName === "dockcontext")
             return;
@@ -93,17 +103,23 @@ Item {
         root.popouts.currentCenter = root.isHorizontal
             ? delegateItem.mapToItem(null, delegateItem.width / 2, 0).x
             : (delegateItem.mapToItem(null, 0, delegateItem.height / 2).y ?? 0);
-        root.popouts.dockModel = root.modelData;
+        root.popouts.dockModel = root.tile;
         root.popouts.hasCurrent = true;
     }
-
-    onIsHoveredChanged: {
+    function openDockHoverIfHovered(): void {
         if (root.isHovered)
             root.openDockHover();
     }
 
-    width: root.isHorizontal ? Math.round(root.baseWidth * root.currentScale) : root.baseWidth
-    height: !root.isHorizontal ? Math.round(root.baseHeight * root.currentScale) : root.baseHeight
+    // Deferred: opening the preview moves the popouts, which can change what isHovered
+    // reads while it is still being evaluated (a binding loop on isHovered).
+    onIsHoveredChanged: {
+        if (root.isHovered)
+            Qt.callLater(root.openDockHoverIfHovered);
+    }
+
+    width: root.isHorizontal ? Math.round(root.baseWidth * root.tileScale) : root.baseWidth
+    height: !root.isHorizontal ? Math.round(root.baseHeight * root.tileScale) : root.baseHeight
     implicitWidth: root.width
     implicitHeight: root.height
     z: dragArea.held ? 999 : Math.round(root.currentScale * 100)
@@ -228,11 +244,8 @@ Item {
             const from = drag.source.delegateIndex;
             const to = root.index;
             if (from !== undefined && to !== undefined && from !== to) {
-                DockManager.moveItem(from, to);
+                DockManager.moveTile(root.screenName, from, to, root.sourcePanel);
             }
-        }
-        onDropped: drag => {
-            DockManager.saveNewOrder();
         }
     }
 
@@ -241,25 +254,19 @@ Item {
 
         property int delegateIndex: root.index
 
-        property bool isActive: {
-            if (!root.modelData || !root.modelData.toplevels) return false;
-            for (const top of root.modelData.toplevels) {
-                if (top.focused || (DockManager.activeTop && DockManager.activeTop.address === top.address)) return true;
-            }
-            return false;
-        }
+        property bool isActive: root.tile?.focused ?? false
 
-        property bool hasWindows: (root.modelData?.toplevels?.length ?? 0) > 0
+        property bool hasWindows: (root.tile?.toplevels?.length ?? 0) > 0
 
         readonly property var badge: {
             const dummy = LauncherEntry.revision;
-            if (!root.modelData || !root.showBadges)
+            if (!root.tile || !root.showBadges)
                 return null;
-            return LauncherEntry.forApp(root.modelData.appClass || root.modelData.id);
+            return LauncherEntry.forApp(root.tile.appClass || root.tile.id);
         }
 
-        width: root.isHorizontal ? root.width : Math.round(root.baseWidth * root.currentScale)
-        height: root.isHorizontal ? Math.round(root.baseHeight * root.currentScale) : root.height
+        width: root.isHorizontal ? root.width : Math.round(root.baseWidth * root.tileScale)
+        height: root.isHorizontal ? Math.round(root.baseHeight * root.tileScale) : root.height
 
         Drag.active: dragArea.held
         Drag.source: delegateItem
@@ -347,17 +354,17 @@ Item {
 
             onPressed: mouse => {
                 held = true;
-                DockManager.isDragging = true;
+                DockManager.beginReorder(root.screenName, root.sourcePanel);
                 stateLayer.press(mouse.x, mouse.y);
             }
 
             onClicked: mouse => {
                 if (mouse.button === Qt.LeftButton) {
-                    if (root.modelData && root.modelData.isPinned && Tokens.anim.enabled) {
+                    if (root.tile && root.tile.isPinned && Tokens.anim.enabled) {
                         bounceAnim.start();
                     }
-                    if (root.modelData) {
-                        DockManager.activateEntry(root.modelData);
+                    if (root.tile) {
+                        DockManager.activate(root.tile);
                     }
                     root.activateRequested();
                 } else if (mouse.button === Qt.RightButton && root.popouts) {
@@ -366,32 +373,31 @@ Item {
                     root.popouts.currentCenter = root.isHorizontal
                         ? delegateItem.mapToItem(null, delegateItem.width / 2, 0).x
                         : (delegateItem.mapToItem(null, 0, delegateItem.height / 2).y ?? 0);
-                    root.popouts.dockModel = root.modelData;
+                    root.popouts.dockModel = root.tile;
                     root.popouts.hasCurrent = true;
                 }
             }
 
             onReleased: {
                 held = false;
-                DockManager.isDragging = false;
                 delegateItem.x = 0;
                 delegateItem.y = 0;
-                DockManager.saveNewOrder();
+                DockManager.endReorder(root.screenName, root.sourcePanel);
             }
 
             onCanceled: {
                 held = false;
-                DockManager.isDragging = false;
                 delegateItem.x = 0;
                 delegateItem.y = 0;
+                DockManager.cancelReorder(root.screenName, root.sourcePanel);
             }
         }
 
         Item {
             id: iconContainer
 
-            width: Math.round(root.itemSize * root.currentScale)
-            height: Math.round(root.itemSize * root.currentScale)
+            width: Math.round(root.itemSize * root.tileScale)
+            height: Math.round(root.itemSize * root.tileScale)
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             transform: [
@@ -414,7 +420,8 @@ Item {
                 implicitSize: Math.round(root.iconSize * root.currentScale)
                 width: Math.round(root.iconSize * root.currentScale)
                 height: Math.round(root.iconSize * root.currentScale)
-                source: root.modelData ? WinIcons.sourceFor(root.modelData.entry, root.modelData.appClass, root.modelData.iconName, root.modelData.pid ?? 0) : ""
+                cacheSourceSize: Qt.size(root.iconCacheExtent, root.iconCacheExtent)
+                source: root.tile ? WinIcons.sourceFor(root.tile.entry, root.tile.appClass, root.tile.iconName, root.tile.pid ?? 0) : ""
                 visible: !root.recolourIcons
 
                 SequentialAnimation {
@@ -547,10 +554,9 @@ Item {
                 height: root.isHorizontal ? root.indicatorThickness : contentHeight
 
                 model: {
-                    const dummy = DockManager.modelUpdateTrigger;
-                    if (!root.modelData) return 0;
+                    if (!root.tile) return 0;
                     if (root.indicatorStyle === "bar") return 1;
-                    return Math.min(3, root.modelData.toplevels.length);
+                    return Math.min(3, root.tile.toplevels.length);
                 }
 
                 delegate: Rectangle {

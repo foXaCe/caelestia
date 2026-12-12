@@ -14,10 +14,13 @@ TRAY_OVERFLOW="$REPO_ROOT/shell/modules/bar/popouts/TrayOverflow.qml"
 DELEGATE="$REPO_ROOT/shell/modules/bar/components/BarWidgetDelegate.qml"
 PLACEMENT="$REPO_ROOT/shell/modules/bar/BarPlacements.qml"
 PLACEMENT_JS="$REPO_ROOT/shell/services/trayplacement.js"
+SCROLL_JS="$REPO_ROOT/shell/services/barscroll.js"
 POPOUTS="$REPO_ROOT/shell/modules/bar/popouts/Content.qml"
 STATUS_ICON="$REPO_ROOT/shell/modules/bar/components/StatusIcon.qml"
 BAR_ICON="$REPO_ROOT/shell/modules/bar/components/BarIcon.qml"
 KEEP_AWAKE="$REPO_ROOT/shell/modules/bar/components/KeepAwakeWidget.qml"
+BAR_ZONE="$REPO_ROOT/shell/modules/bar/components/BarZone.qml"
+ROWS_JS="$REPO_ROOT/shell/modules/bar/components/rows.js"
 GESTURE="$REPO_ROOT/shell/modules/bar/components/TrayDragGesture.qml"
 CONFIG="$REPO_ROOT/shell/plugin/src/Caelestia/Config/barconfig.hpp"
 EDITOR="$REPO_ROOT/shell/modules/nexus/pages/panels/taskbar/BarComponents.qml"
@@ -46,7 +49,7 @@ registry_ids() {
 }
 
 schema_entries() {
-    sed -nE 's/.*u"id"_s, u"([A-Za-z0-9_]+)"_s.*u"zone"_s, u"([a-z]+)"_s.*/\1 \2/p' "$CONFIG"
+    sed -nE 's/.*u"id"_s, u"([A-Za-z0-9_]+)"_s.*u"zone"_s, u"([a-z]+)"_s.*/\1 \2/p' "$CONFIG" | sed 's/ tray$/ right/'
 }
 
 bar_choice_ids() {
@@ -79,7 +82,7 @@ test_the_registry_and_the_bar_draw_the_same_widgets() {
     # to the kind its entries carry rather than to the group id itself. The tray's own
     # icons are rows of the same list now, drawn by the kind a tray row carries.
     registry="$(registry_ids | sed 's/^statusIcons$/statusIcon/' | sort)"
-    drawn="$(bar_choice_ids | grep -v '^trayItem$')"
+    drawn="$(bar_choice_ids | grep -vE '^(trayItem|statusIcons)$')"
 
     assert_matched_something "no widgets are declared in BarWidgets.qml" "$registry"
     assert_matched_something "no widgets are drawn by Bar.qml" "$drawn"
@@ -105,6 +108,48 @@ test_the_editor_labels_every_registered_widget() {
     assert_same_lines "the taskbar editor's label table and the registry disagree" "$registry" "$editor"
 }
 
+# The rows of `bar.entries` as they are written in the schema: id, enabled, zone.
+default_rows() {
+    python3 - "$CONFIG" <<'PY'
+import re, sys
+
+text = open(sys.argv[1]).read()
+block = text[text.index('QVariantList, entries') :]
+block = block[: block.index('excludedScreens')]
+for row in re.findall(r"vmap\(\{(.*?)\}\)", block, re.S):
+    rid = re.search(r'u"id"_s, u"([^"]+)"_s', row)
+    enabled = re.search(r'u"enabled"_s, (true|false)', row)
+    zone = re.search(r'u"zone"_s, u"([^"]+)"_s', row)
+    if rid and enabled and zone:
+        print(rid.group(1), enabled.group(1), zone.group(1))
+PY
+}
+
+# The bar a fresh install draws, and the one the reset button restores: the tray's arrow,
+# the four icons that answer what the machine is doing, the clock and the power button, in
+# that order, and nothing else. The rows are drawn in list order, so this list's order is
+# the order on the bar.
+test_the_default_bar_is_the_tray_four_icons_the_clock_and_power() {
+    local on_bar
+    on_bar="$(default_rows | awk '$2 == "true" && $3 == "right" { print $1 }' | paste -sd' ' -)"
+
+    assert_eq "tray statusIcon:battery statusIcon:audio statusIcon:bluetooth statusIcon:network statusIcons clock power" \
+        "$on_bar" \
+        "the bar itself is the tray, four icons, the clock and power, in that order"
+}
+
+# Everything that answers a question rather than tells the time of day waits behind the
+# arrow, so it is one click away instead of gone: the box is the only place the install
+# puts the icons the bar does not carry.
+test_the_rest_of_the_icons_wait_in_the_arrow_s_box() {
+    local boxed
+    boxed="$(default_rows | awk '$2 == "true" && $3 == "tray" { print $1 }' | paste -sd' ' -)"
+
+    assert_eq "statusIcon:lockStatus statusIcon:privacy statusIcon:microphone statusIcon:kbLayout statusIcon:ethernet statusIcon:peripheralBattery statusIcon:nightlight statusIcon:notifications statusIcon:clipboard" \
+        "$boxed" \
+        "the icons off the bar belong in the tray's box, not switched off"
+}
+
 test_resetting_the_layout_asks_the_schema_for_its_defaults() {
     assert_file_contains "$EDITOR" 'BarPlacements.resetToDefaults()' \
         "the reset button has to go back to the schema's own defaults"
@@ -112,6 +157,22 @@ test_resetting_the_layout_asks_the_schema_for_its_defaults() {
         "and must not grow another copy of the default layout - that copy is how resetting lost media"
     assert_file_contains "$EDITOR" 'BarPlacements.declaredZone(id)' \
         "a widget dragged out of the bar keeps the zone it had, or it comes back on the left"
+}
+
+# A place is not held in the row list alone: a status icon switched off is off through its
+# own switch in the icons list, and a tray app moved out of the box is held by the tray's
+# lists. Resetting the rows only would bring the bar's own widgets back and leave the pill
+# empty, which is what the reset button was reported to do.
+test_resetting_the_layout_resets_the_icon_switches_and_the_tray_lists() {
+    local body
+    body="$(sed -n '/function resetToDefaults/,/^    }$/p' "$PLACEMENT")"
+
+    assert_contains "$body" 'resetOption("entries")' "the row list goes back to the schema's defaults"
+    assert_contains "$body" 'resetOption("statusIcons")' \
+        "and so do the switches a status icon is turned off with"
+    assert_contains "$body" 'alwaysVisible' "a tray app pinned on the bar is let go again"
+    assert_contains "$body" 'hiddenIcons' "a tray app hidden from the settings is not left hidden"
+    assert_contains "$body" 'resetOption("order")' "and the tray's own order comes back too"
 }
 
 test_nothing_else_writes_the_entry_list_by_hand() {
@@ -130,16 +191,18 @@ test_nothing_else_writes_the_entry_list_by_hand() {
 }
 
 test_the_right_zone_is_one_system_tray_plus_the_clock() {
-    assert_file_contains "$BAR" 'BarWidgets.rightLayoutEntries({ entries: Config.bar.entries })' \
-        "the bar should ask the registry for the unified right layout"
-    assert_file_contains "$DELEGATE" 'widgetEntries: trayLoader.systemTray ? root.bar.systemTrayEntries : []' \
-        "only the synthetic tray should own the right-zone widgets"
-    assert_file_contains "$TRAY" 'property var widgetEntries: []' \
-        "the tray needs somewhere to put the widgets it owns"
+    assert_file_contains "$BAR_ZONE" 'BarWidgets.normalizedZoneEntries({ entries: Config.bar.entries }, root.zone)' \
+        "each zone asks the registry for its own layout"
+    assert_file_contains "$BAR_ZONE" 'required property string zone' \
+        "a zone names itself rather than being switched on, so the bar holds no list of zones"
+    assert_file_contains "$TRAY" 'GridLayout {' \
+        "the tray must use GridLayout so WrappedLoader Layout.* sizing prevents overlap"
     assert_file_contains "$TRAY" 'delegate: root.widgetDelegate' \
-        "the tray must draw those widgets with the bar's own delegate"
+        "the tray must draw those items with the bar's own delegate"
     assert_file_contains "$TRAY" 'function widgetAt(barItem' \
         "the bar must still be able to route hover and clicks to a nested widget"
+    assert_file_not_contains "$TRAY" 'property var widgetEntries' \
+        "nothing hands the tray a row list any more: its icons hold rows of the bar"
     assert_file_contains "$STATUS_ICON" 'readonly property string iconId: BarWidgets.statusIconId(root.entryId)' \
         "one status icon per widget, named by the entry that carries it"
     assert_file_contains "$STATUS_ICON" 'tooltip: BarIconMeta.nameOf(root.iconId)' \
@@ -148,14 +211,16 @@ test_the_right_zone_is_one_system_tray_plus_the_clock() {
         "rather than a second copy of the names, which is where the two drifted apart"
     assert_file_contains "$REGISTRY" 'kind: "statusIcon"' \
         "the registry expands the status icons group into one entry per icon"
-    assert_file_contains "$REGISTRY" 'const entries = root.zoneEntries(root.viewEntries(node), "right");' \
+    assert_file_contains "$REGISTRY" 'const entries = root.zoneEntries(root.viewEntries(node), zone);' \
         "the readers expand the group, the writers keep to the configured entries"
+    assert_file_contains "$REGISTRY" 'function isContainerAllowed(id: string): bool' \
+        "structural widgets, tray, and statusIcons cannot be nested inside each other"
 }
 
 test_the_tray_arrow_opens_a_hidden_icons_panel() {
     assert_file_contains "$TRAY" 'readonly property bool hasOverflow: (root.showTrayIcons && TrayRegistry.overflowCount > 0) || BarWidgets.overflowWidgets(GlobalConfig.bar).length > 0' \
         "the tray checks both overflow icons and overflow bar widgets"
-    assert_file_contains "$TRAY" 'readonly property bool showArrow: root.hasOverflow' \
+    assert_file_contains "$TRAY" 'readonly property bool showArrow: Config.bar.tray.compact && root.hasOverflow' \
         "the chevron stays hidden when the overflow box is empty"
     assert_file_contains "$TRAY" 'function closeEmptyOverflow(): void' \
         "the overflow box closes when a drag ends or its last item leaves and it is empty"
@@ -207,13 +272,35 @@ test_the_tray_arrow_opens_a_hidden_icons_panel() {
         "the wrapper stays out of the way of an icon that lifts itself"
     assert_file_not_contains "$UPDATE_INDICATOR" 'TrayDrag' \
         "the update indicator drags through its own icon, not on its own again"
-    assert_file_contains "$PLACEMENT" 'root.setPlacement(id, shown ? Placement.BAR : Placement.OFF, shown ? { zone: Placement.BAR_ZONE } : undefined);' \
-        "a switch that turns an icon on puts it on the bar, where it can be seen, and off takes it away"
+    assert_file_contains "$PLACEMENT" 'root.setPlacement(id, shown ? Placement.BAR : Placement.OFF, undefined);' \
+        "a switch turns an icon on or off without moving it, so the row keeps the zone the user gave it"
     local writers
     writers="$(grep -rlE '\.entries = ' "$REPO_ROOT/shell" --include='*.qml' 2>/dev/null \
         | grep -v -E 'BarPlacements\.qml|Autostart\.qml|ContextMenuStore\.qml|ConfigMigrations\.qml' || true)"
     assert_eq "" "$writers" \
         "the placement writer owns the bar's entry list; the only other file that rewrites a saved one is the migration"
+}
+
+test_the_scroll_halves_step_volume_and_brightness_and_can_be_swapped() {
+    if ! command -v node >/dev/null 2>&1; then
+        skip_test "node is not available"
+        return 0
+    fi
+
+    check_js "the leading half is the volume half, and the trailing half is brightness" "$SCROLL_JS" BarScroll '
+assert.equal(BarScroll.isVolumeHalf(10, 100, false), true);
+assert.equal(BarScroll.isVolumeHalf(90, 100, false), false);
+assert.equal(BarScroll.isVolumeHalf(49.9, 100, false), true, "just inside the leading half is still volume");
+assert.equal(BarScroll.isVolumeHalf(50, 100, false), false, "the midpoint belongs to the trailing half");
+'
+
+    check_js "swapping the sides moves volume to the trailing half" "$SCROLL_JS" BarScroll '
+assert.equal(BarScroll.isVolumeHalf(10, 100, true), false);
+assert.equal(BarScroll.isVolumeHalf(90, 100, true), true);
+'
+
+    assert_file_contains "$BAR" 'Config.bar.scrollActions.invertSides' \
+        "the bar should ask the setting which half steps volume"
 }
 
 test_the_placement_model_says_where_an_icon_is() {
@@ -395,7 +482,18 @@ const boxed = Placement.plan(Object.assign({}, request, {
     place: "tray"
 }));
 assert.equal(boxed.trayState, "collapsed", "compact mode waits in the box");
-assert.deepEqual(boxed.rows.map(entry => entry.id), ["tray"], "and the row goes, so the state decides again");
+assert.deepEqual(boxed.rows.map(entry => entry.id), ["tray", "tray:cachy-update"],
+    "and holds a row saying it waits there, so a drag can put it anywhere in the box");
+assert.equal(boxed.rows[1].zone, "tray", "which is the box and not the bar");
+
+const boxedBefore = Placement.plan(Object.assign({}, request, {
+    rows: [{ id: "clock", enabled: true, zone: "right" }, { id: "statusIcon:battery", enabled: true, zone: "right" }],
+    place: "tray",
+    beforeId: "clock"
+}));
+assert.deepEqual(boxedBefore.rows.map(entry => entry.id), ["tray:cachy-update", "clock", "statusIcon:battery"],
+    "dropped among the icons waiting in the box, it goes where it was put");
+assert.equal(boxedBefore.rows[0].zone, "tray");
 
 const pinned = Placement.plan(Object.assign({}, request, {
     rows: [{ id: "tray", enabled: true, zone: "right" }, { id: "clock", enabled: true, zone: "right" }],
@@ -431,7 +529,7 @@ test_a_tray_icon_is_a_bar_icon() {
     assert_file_contains "$icon" 'onDropped: root.suppressClick = true' \
         "and the release that ends a drag is not read as a click on the icon"
     assert_file_contains "$icon" 'readonly property real iconScale: 1.2 * root.barScale' \
-        "a bar made thinner shrinks its icons with it, instead of drawing them past its edge"
+        "a bar made thinner shrinks its icons with it, instead of drawing them past its edge - and the tray's box draws its icons at that same size"
     assert_file_not_contains "$icon" 'scale: root.iconScale' \
         "the glyph is drawn at that size instead of being scaled into it, which would stretch a glyph rendered smaller"
     assert_file_contains "$TRAY_ITEM" 'Math.round(Tokens.font.icon.small.pointSize * 1.33 * root.iconScale)' \
@@ -475,6 +573,197 @@ test_the_hidden_icons_box_is_icons_only() {
         "and reports where the pointer is on the screen, so the drop can be resolved"
 }
 
+test_the_bar_row_is_as_tight_as_its_icons_allow() {
+    assert_file_contains "$BAR" 'readonly property real iconSpacing: Tokens.spacing.small' \
+        "the gap between two icons is one number"
+    assert_file_contains "$ROWS_JS" 'along += row.length + spacing' \
+        "and every row is placed with that same gap after it"
+    assert_file_contains "$ROWS_JS" 'length: Math.max(0, along - (count > 0 ? spacing : 0))' \
+        "the zone's own length is its rows and the gaps between them, never a gap past the last"
+    assert_file_not_contains "$BAR" 'columnSpacing: Tokens.spacing.medium' \
+        "no zone keeps a wider gap of its own"
+    assert_file_contains "$BAR" 'readonly property real minX: leftZone.x + leftZone.width + Tokens.spacing.medium' \
+        "while the room between the three zones stays as it was"
+    assert_file_contains "$TRAY" 'readonly property real arrowInset: root.showArrow ? Tokens.spacing.extraSmall : 0' \
+        "the chevron steps into the air its wider glyph box leaves, by the same step"
+    assert_file_contains "$TRAY" '(root.inlineMode ? root.width - width : root.arrowInset)' \
+        "and it is drawn from there rather than from the cell's own edge"
+}
+
+test_the_chevron_offers_the_same_hand_as_the_icons() {
+    local hover
+    hover="$(awk '/HoverHandler \{/,/^            \}/' "$TRAY")"
+
+    assert_contains "$hover" 'cursorShape: Qt.PointingHandCursor' \
+        "a hover handler reports the arrow by default, which is the one cursor the chevron was showing"
+}
+
+test_every_bar_icon_answers_the_pointer_like_the_chevron() {
+    local icon
+    icon="$(cat "$BAR_ICON")"
+
+    assert_contains "$icon" 'color: Colours.tPalette.m3surfaceContainer' \
+        "an icon on the bar takes the same wash the tray's chevron draws under the pointer"
+    assert_contains "$icon" 'opacity: area.containsMouse ? 0.9 : 0' \
+        "and shows it at the same strength, from the pointer being over the glyph"
+    assert_contains "$icon" 'width: root.glyphSize' \
+        "sized to the glyph rather than to the bar's thickness, so it reads as a pill around the icon"
+    assert_file_contains "$TRAY" 'opacity: arrowContainer.hovered ? 0.9 : 0' \
+        "the chevron still draws the wash these icons copy"
+}
+
+test_a_drag_does_not_outlive_the_icon_that_started_it() {
+    assert_file_contains "$GESTURE" 'Component.onDestruction: {' \
+        "the bar rebuilds a row when its widgets change, and the icon being dragged can be one of them"
+    assert_file_contains "$GESTURE" 'TrayDrag.cancel();' \
+        "a drag no longer in a position to be dropped is ended, not left running"
+    assert_file_contains "$GESTURE" 'if (TrayDrag.active)' \
+        "and one left running anyway is cleared before the next drag begins, rather than refusing it"
+}
+
+test_a_drop_lands_anywhere_on_the_bar() {
+    assert_file_contains "$BAR" 'TrayDrag.register(root)' \
+        "the bar takes drops of its own"
+    assert_file_contains "$BAR" 'TrayDrag.claimedByAnother(root, x, y)' \
+        "and leaves a point to a group that will take the drop, along with the marker that says so"
+    assert_file_not_contains "$BAR" 'groupTakesDrop' \
+        "asking each target itself was the bar re-deriving the dispatcher's own order"
+    assert_file_contains "$BAR" 'BarPlacements.setPlacement(id, "bar", {' \
+        "a drop on the bar writes a place like any other"
+    assert_file_contains "$BAR" 'zone: zone ? zone.zone : "right",' \
+        "in the zone the pointer was in, so an icon can be put left, middle or right"
+    assert_file_contains "$BAR" 'const beforeId = slot?.id ?? "";' \
+        "and in front of the icon the line marks, or at the end of that zone"
+    assert_file_contains "$BAR" 'id: dropMarker' \
+        "with the same insertion line the tray draws at the slot it would take"
+}
+
+test_a_tray_icon_dropped_on_its_neighbour_moves() {
+    assert_file_contains "$TRAY" 'beforeKey: beforeId ? TrayRegistry.keyOfRow(beforeId) : "",' \
+        "the tray draws its icons from its own order, so an icon landing on another one is ordered there too"
+    assert_file_contains "$TRAY" 'const beforeId = target?.id ?? "";' \
+        "which is the row of the icon it landed on"
+
+    check_js "a tray icon lands in front of the one it was dropped on" "$PLACEMENT_JS" Placement '
+const rows = [
+    { id: "trayItem:a", enabled: true, zone: "right" },
+    { id: "trayItem:b", enabled: true, zone: "right" },
+    { id: "trayItem:c", enabled: true, zone: "right" }
+];
+const widgets = [{ id: "tray" }, { id: "trayItem:a" }, { id: "trayItem:b" }, { id: "trayItem:c" }];
+const outcome = Placement.plan({
+    rows: rows,
+    id: "trayItem:c",
+    place: Placement.BAR,
+    zone: "right",
+    beforeId: "trayItem:a",
+    kind: "trayItem",
+    declaredZone: "right",
+    widgets: widgets,
+    zones: {},
+    anchorOf: function () { return "tray"; },
+    trayKey: "c",
+    compact: true
+});
+assert.deepEqual(outcome.rows.map(row => row.id), ["trayItem:c", "trayItem:a", "trayItem:b"], "c moved in front of a");
+assert.equal(outcome.trayState, "visible", "and stays on the bar");
+assert.equal(outcome.trayKey, "c", "for the tray list to order the same way");
+'
+
+    check_js "an icon dropped on another cell in the box is ordered there too" "$PLACEMENT_JS" Placement '
+const rows = [
+    { id: "statusIcon:microphone", enabled: true, zone: "tray" },
+    { id: "statusIcon:clipboard", enabled: true, zone: "tray" },
+    { id: "statusIcon:nightlight", enabled: true, zone: "tray" }
+];
+const widgets = [{ id: "statusIcon:microphone" }, { id: "statusIcon:clipboard" }, { id: "statusIcon:nightlight" }];
+const outcome = Placement.plan({
+    rows: rows,
+    id: "statusIcon:nightlight",
+    place: Placement.TRAY,
+    beforeId: "statusIcon:microphone",
+    kind: "statusIcon",
+    declaredZone: "right",
+    widgets: widgets,
+    zones: {},
+    anchorOf: function () { return ""; },
+    compact: true
+});
+assert.deepEqual(outcome.rows.map(row => row.id), ["statusIcon:nightlight", "statusIcon:microphone", "statusIcon:clipboard"], "in front of the one it was dropped on");
+assert.equal(outcome.rows[0].zone, "tray", "and still in the box");
+'
+
+    check_js "an icon dropped on itself keeps its place" "$PLACEMENT_JS" Placement '
+const rows = [
+    { id: "trayItem:a", enabled: true, zone: "right" },
+    { id: "trayItem:b", enabled: true, zone: "right" }
+];
+const widgets = [{ id: "tray" }, { id: "trayItem:a" }, { id: "trayItem:b" }];
+const outcome = Placement.plan({
+    rows: rows,
+    id: "trayItem:b",
+    place: Placement.BAR,
+    zone: "right",
+    beforeId: "trayItem:b",
+    kind: "trayItem",
+    declaredZone: "right",
+    widgets: widgets,
+    zones: {},
+    anchorOf: function () { return "tray"; },
+    trayKey: "b",
+    compact: true
+});
+assert.deepEqual(outcome.rows.map(row => row.id), ["trayItem:a", "trayItem:b"], "nothing moved");
+'
+}
+
+test_the_tray_marks_a_drop_with_a_bar_not_a_ring() {
+    assert_file_not_contains "$TRAY" 'border.width: root.dropTargetActive' \
+        "an empty tray marks where a drop lands with the same bar as a full one, not a ring around the hole it leaves"
+    assert_file_contains "$TRAY" 'visible: root.isHorizontal && dropMarker.active' \
+        "the marker shows wherever a drop would land, including the empty tray"
+    assert_file_contains "$TRAY" 'dropMarker.slot ? Math.round(dropMarker.slot.mapToItem(root, 0, 0).x - root.spacing / 2 - width / 2)' \
+        "between two icons it sits in the gap before the one it would take the place of"
+    assert_file_contains "$TRAY" ': Math.round(surface.x + surface.width / 2 - width / 2)' \
+        "and with no icons to sit between, in the space the first one would take"
+    local status_icons="$REPO_ROOT/shell/modules/bar/components/StatusIcons.qml"
+    assert_file_not_contains "$status_icons" 'border.width: root.dropTargetActive' \
+        "the status icons container drops the same ring"
+    assert_file_contains "$status_icons" 'visible: root.isHorizontal && dropMarker.active' \
+        "and marks a drop the same way"
+}
+
+test_a_drop_in_the_box_lands_before_the_cell_it_marks() {
+    if ! command -v node >/dev/null 2>&1; then
+        skip_test "node is not available"
+        return 0
+    fi
+
+    # The grid keeps still while an icon is in the air, so a slot is counted with the
+    # carried icon still drawn and has to come out of the count before it names a cell.
+    check_js "a drop to the left of where the icon was lands in front of the cell it marks" "$PLACEMENT_JS" Placement '
+const cells = ["a", "b", "c", "d"];
+const rest = id => cells.filter(other => other !== id);
+const before = (carried, slot) => rest(carried)[Placement.dropIndex(slot, cells.indexOf(carried))];
+
+assert.equal(before("b", 2), "c", "carried left of the slot: the places after it shift back one");
+assert.equal(before("a", 1), "b");
+assert.equal(before("a", 0), "b", "dropped on itself, it stays where it was");
+assert.equal(before("d", 1), "b", "carried right of the slot: nothing shifted, so nothing is taken off");
+'
+
+    check_js "a drop past the last cell is the end of the box" "$PLACEMENT_JS" Placement '
+const cells = ["a", "b", "c"];
+assert.equal(Placement.dropIndex(3, 0), 2, "the carried cell came out, so the end is one place in");
+assert.equal(cells.filter(id => id !== "a")[Placement.dropIndex(3, 0)], undefined);
+assert.equal(Placement.dropIndex(1, -1), 1, "a grid that does not hold the carried icon counts as it is");
+'
+
+    assert_file_contains "$REPO_ROOT/shell/modules/bar/popouts/TrayOverflow.qml" \
+        'rest[Placement.dropIndex(slot, cells.findIndex(carried))]' \
+        "and the box reads its cell that way rather than indexing the drawn grid"
+}
+
 test_a_move_lands_without_redrawing_the_row() {
     assert_file_not_contains "$TRAY" 'from: 0' \
         "one icon moving must not scale every icon in the tray in from nothing"
@@ -482,7 +771,7 @@ test_a_move_lands_without_redrawing_the_row() {
         "the tray's icons keep their size: the row is rebuilt when the bar's list is written, not moved"
     assert_file_not_contains "$TRAY_OVERFLOW" 'from: 0' \
         "and the box's cells are not scaled in either"
-    assert_file_contains "$TRAY" 'zone: beforeId || source.kind === "widget" ? "right" : undefined' \
+    assert_file_contains "$TRAY" 'zone: beforeId ? root.zone : undefined' \
         "a widget dropped on the bar is placed and moved in one write"
     assert_file_contains "$PLACEMENT" "function setPlacement(id: string, place: string, options: var): void" \
         "because placing and moving are one statement"
@@ -506,30 +795,32 @@ test_the_box_is_the_size_its_cells_are() {
         "and as tall"
     assert_file_not_contains "$TRAY_OVERFLOW" 'grid.implicitWidth' \
         "measuring the grid instead is what let one wide widget open the box halfway across the screen"
-    assert_file_contains "$TRAY_OVERFLOW" 'readonly property int minColumns: 3' \
+    assert_file_contains "$TRAY_OVERFLOW" 'readonly property int minColumns: 1' \
         "a box keeps room for a few icons before it holds any"
-    assert_file_contains "$TRAY_OVERFLOW" 'readonly property int minRows: 2' \
+    assert_file_contains "$TRAY_OVERFLOW" 'readonly property int minRows: 1' \
         "in both directions, so one icon is not a hole the size of one icon"
     assert_file_contains "$TRAY_OVERFLOW" 'readonly property real gap: Tokens.spacing.small * root.scaleOffset' \
         "the cells are spaced to be read apart from each other"
-    assert_file_contains "$TRAY_OVERFLOW" 'readonly property real popoutMargin: Tokens.padding.small' \
-        "its frame is only the room the glyphs need"
-    assert_file_contains "$TRAY_OVERFLOW" 'readonly property bool popoutOwnSurface: true' \
-        "it says it draws its own surface, so the drawer puts nothing behind it"
-    assert_file_contains "$TRAY_OVERFLOW" 'color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.92)' \
-        "and draws it from the opaque palette, since the transparent one barely shows over the desktop"
+    assert_file_not_contains "$TRAY_OVERFLOW" 'popoutMargin' \
+        "its frame is only the room the glyphs need, and the entry that opens it says so: an item is not loaded when its frame is first laid out"
+    local popouts_content="$REPO_ROOT/shell/modules/bar/popouts/Content.qml"
+    assert_file_contains "$popouts_content" 'contentMargin: Tokens.padding.small' \
+        "so the box opens at that margin instead of at a panel's, and does not shrink to it mid-animation"
+    assert_file_contains "$popouts_content" 'fadeType: Anim.DefaultSpatial' \
+        "and its icons fade in on the same curve as the frame that is opening around them"
     local content_window="$REPO_ROOT/shell/modules/drawers/ContentWindow.qml"
-    assert_file_contains "$content_window" 'readonly property bool ownsSurface: panels.popouts.currentOwnsSurface' \
-        "the box is the one popout that opens without a panel behind it"
-    assert_file_contains "$content_window" 'group: popoutBg.shown ? blobGroup : null' \
-        "and is kept out of the blob the panels are merged into, which draws its shape whatever the plate does"
-    assert_file_contains "$content_window" 'visible: popoutBg.shown' \
-        "so the shared popout plate stays down for it"
-    assert_file_contains "$content_window" 'target: popoutBg.ownsSurface ? null : panels.popoutsWrapper' \
-        "and nothing is blurred where that plate would have been, which showed as the box split across its middle"
+    assert_file_contains "$content_window" 'readonly property bool isFloatingTray: panels.popouts.currentName === "trayOverflow"' \
+        "the box uses popoutBg in blobGroup with a floating inset when open"
+    assert_file_contains "$content_window" 'exclude: connectedToSidebar ? [sidebarBg] : (isFloatingTray && bar.isIsland && panels.popoutsWrapper.offsetScale <= 0.08 ? [islandBarBg] : [])' \
+        "keeping it detached from the bar while open and morphing into the bar when opening or closing"
+    local clip_wrapper="$REPO_ROOT/shell/modules/bar/popouts/ClipWrapper.qml"
+    assert_file_contains "$clip_wrapper" 'readonly property real floatingGap:' \
+        "pushing the floating tray box past blobGroup smoothing when open"
+    assert_file_contains "$content_window" 'vAnchor: popoutBg.isFloatingTray ? "none" : panels.popoutsWrapper.vAnchor' \
+        "blurring all four rounded corners of the floating box"
     local wrapper="$REPO_ROOT/shell/modules/bar/popouts/Wrapper.qml"
-    assert_file_contains "$wrapper" 'readonly property bool currentOwnsSurface: (content.item as Content)?.currentOwnsSurface ?? false' \
-        "a popout's own answer about its surface reaches the drawer"
+    assert_file_contains "$wrapper" 'readonly property bool blocksHoverNames: hasCurrent && !currentOwnsSurface && currentName !== "trayOverflow"' \
+        "and hover names stay active while the floating tray box is open"
     assert_file_contains "$TRAY_OVERFLOW" 'anchors.centerIn: parent
                     visible: !widgetCell.isIcon' \
         "a widget in a cell is centred in it"
@@ -540,7 +831,7 @@ test_the_box_is_the_size_its_cells_are() {
 test_the_chevron_sits_outside_the_icons_surface() {
     assert_file_contains "$TRAY" 'id: surface' \
         "the icons share one surface, and the chevron is not in it"
-    assert_file_contains "$TRAY" 'x: root.isHorizontal ? root.arrowSize + root.arrowGap : 0' \
+    assert_file_contains "$TRAY" 'x: root.isHorizontal ? (root.inlineMode ? Math.max(0, availableWidth - width) : root.arrowSize + root.arrowGap) : 0' \
         "the surface starts after the chevron instead of containing it"
     assert_file_contains "$TRAY" 'return arrowSize + arrowGap + layout.implicitWidth + padding * 2' \
         "and the tray is as wide as both"
@@ -551,6 +842,8 @@ test_the_chevron_sits_outside_the_icons_surface() {
 test_appmenu_and_pinned_popouts_stay_open_until_dismissed() {
     assert_file_contains "$APPMENU" 'popouts.staysOpen = true;' \
         "appmenu sets staysOpen so pointer exit does not close it"
+    assert_file_contains "$REPO_ROOT/shell/modules/bar/components/StatusIcon.qml" 'root.popouts.staysOpen = true;' \
+        "status icon popouts set staysOpen so pointer exit does not close them"
     assert_file_contains "$BAR" 'if (popouts.staysOpen && popouts.hasCurrent)' \
         "bar hover routing must not swap out a pinned popout"
     assert_file_contains "$INTERACTIONS" 'if (popouts.staysOpen)' \
@@ -561,6 +854,155 @@ test_appmenu_and_pinned_popouts_stay_open_until_dismissed() {
         "visibilities must broadcast pinned popout presence across all screens for dismissal"
     assert_file_contains "$INTERACTIONS" 'const boxOpen = popouts.staysOpen && popouts.hasCurrent;' \
         "interactions must track pinned popouts as dismissible boxes on outside click"
+}
+
+test_bar_interaction_area_reveals_on_bottom_and_right() {
+    assert_file_contains "$INTERACTIONS" 'x > bar.x + bar.width - bar.clampedThickness && y >= bar.y && y <= bar.y + bar.height' \
+        "bar reach on right must offset by clampedThickness so collapsed bars reveal on hover"
+    assert_file_contains "$INTERACTIONS" 'y > bar.y + bar.height - bar.clampedThickness && x >= bar.x && x <= bar.x + bar.width' \
+        "bar reach on bottom must offset by clampedThickness so collapsed bars reveal on hover"
+}
+
+test_a_zone_rewrites_only_the_rows_that_changed() {
+    if ! command -v node >/dev/null 2>&1; then
+        skip_test "node is not available"
+        return 0
+    fi
+
+    check_js "a row that stays where it is gets rewritten, never rebuilt" "$ROWS_JS" Rows '
+const ops = Rows.plan(["a", "b", "c"], [{ id: "a" }, { id: "b" }, { id: "c" }]);
+assert.deepEqual(ops.map(o => o.op), ["set", "set", "set"]);
+assert.deepEqual(ops.map(o => o.index), [0, 1, 2]);
+'
+
+    check_js "the model is never reordered: a row that is drawn elsewhere is rewritten where it is" "$ROWS_JS" Rows '
+const ops = Rows.plan(["a", "b", "c"], [{ id: "c" }, { id: "a" }, { id: "b" }]);
+assert.deepEqual(ops.map(o => o.op + ":" + o.index), ["set:2", "set:0", "set:1"],
+    "every row is written in place, so the view never has to follow a reordering");
+assert.deepEqual(Rows.plan(["a", "b", "c"], [{ id: "a" }, { id: "b" }, { id: "c" }]).map(o => o.op), ["set", "set", "set"]);
+'
+
+    check_js "rows that are gone are removed, and new ones inserted where they belong" "$ROWS_JS" Rows '
+const gone = Rows.plan(["a", "b", "c"], [{ id: "b" }]);
+assert.deepEqual(gone.map(o => o.op + ":" + o.index), ["remove:2", "remove:0", "set:0"],
+    "removals run from the end so the surviving row keeps its index");
+const added = Rows.plan(["a"], [{ id: "a" }, { id: "x" }, { id: "y" }]);
+assert.deepEqual(added.map(o => o.op + ":" + o.index), ["set:0", "insert:1", "insert:2"]);
+assert.deepEqual(added.filter(o => o.op === "insert").map(o => o.entry.id), ["x", "y"]);
+'
+
+    check_js "a row carried past several others is only rewritten, never added or taken out" "$ROWS_JS" Rows '
+const ops = Rows.plan(["a", "b", "c", "d"], [{ id: "d" }, { id: "a" }, { id: "b" }, { id: "c" }]);
+assert.deepEqual(ops.filter(o => o.op !== "set"), [], "the row keeps the item it was drawn with");
+assert.deepEqual(ops.map(o => o.index).sort(), [0, 1, 2, 3]);
+'
+
+    check_js "a second row for the same icon is removed, not left to draw the icon twice" "$ROWS_JS" Rows '
+const dupes = Rows.plan(["a", "a", "b"], [{ id: "a" }, { id: "b" }]);
+assert.deepEqual(dupes.map(o => o.op + ":" + o.index), ["remove:0", "set:0", "set:1"],
+    "the earlier copy goes, and the rows that stay keep their order");
+const triples = Rows.plan(["a", "b", "a", "b"], [{ id: "b" }, { id: "a" }]);
+assert.deepEqual(triples.filter(o => o.op === "remove").map(o => o.index).sort(), [0, 1]);
+assert.deepEqual(triples.filter(o => o.op !== "remove").map(o => o.op + ":" + o.index), ["set:1", "set:0"],
+    "what is left is written where it stands");
+'
+
+    check_js "an empty zone and a dropped row both end with no writes" "$ROWS_JS" Rows '
+assert.deepEqual(Rows.plan([], []), []);
+assert.deepEqual(Rows.plan(["a"], []), [{ op: "remove", index: 0 }]);
+assert.deepEqual(Rows.plan([], [{ id: "a" }]), [{ op: "insert", index: 0, entry: { id: "a" } }]);
+'
+
+    # The writes have to be applied in the order they are planned, and the zone has to be
+    # drawn from the model rather than from the list, or there is nothing incremental about it.
+    assert_file_contains "$BAR_ZONE" 'for (const op of Rows.plan(root.rowIds(), root.entries ?? []))' \
+        "the zone's rows are diffed against the ids the model holds"
+    assert_file_contains "$BAR_ZONE" 'model: rowModel' "the zone is drawn from its row model"
+    assert_file_contains "$BAR_ZONE" 'onEntriesChanged: root.sync()' \
+        "every write to the entries reaches the row model"
+}
+
+test_a_zone_places_its_rows_the_way_it_draws_them() {
+    if ! command -v node >/dev/null 2>&1; then
+        skip_test "node is not available"
+        return 0
+    fi
+
+    check_js "a gap goes between two rows and never past the last" "$ROWS_JS" Rows '
+const placed = Rows.place([
+    { id: "a", length: 10, breadth: 20 },
+    { id: "b", length: 30, breadth: 10 }
+], ["a", "b"], 2);
+assert.equal(placed.length, 42, "10 + 2 + 30: the trailing gap is not in the zone");
+assert.equal(placed.breadth, 20, "the zone is as thick as its longest row");
+assert.deepEqual(placed.places.map(p => p.along), [0, 12]);
+assert.deepEqual(placed.places.map(p => p.cross), [0, 5], "each row is centred on the longest");
+'
+
+    check_js "a row the entries do not name stands after the ones they do" "$ROWS_JS" Rows '
+const placed = Rows.place([
+    { id: "unnamed", length: 5, breadth: 5 },
+    { id: "named", length: 5, breadth: 5 }
+], ["named"], 2);
+assert.deepEqual(placed.places.map(p => p.index), [1, 0],
+    "the place carries the row\x27s own index, so the caller can find the item it belongs to");
+'
+
+    check_js "a row with no length of its own takes no place, so an empty group leaves no gap" "$ROWS_JS" Rows '
+const placed = Rows.place([
+    { id: "a", length: 10, breadth: 10 },
+    { id: "empty", length: 0, breadth: 0, visible: true },
+    { id: "b", length: 10, breadth: 10 }
+], ["a", "empty", "b"], 2);
+assert.equal(placed.length, 22, "the two icons and the one gap between them, not two gaps");
+assert.deepEqual(placed.places.map(p => p.index), [0, 2], "and the empty row is handed no place");
+assert.deepEqual(placed.places.map(p => p.along), [0, 12]);
+'
+
+    check_js "an invisible row takes no place either" "$ROWS_JS" Rows '
+const placed = Rows.place([
+    { id: "a", length: 10, breadth: 10 },
+    { id: "hidden", length: 10, breadth: 10, visible: false }
+], ["a", "hidden"], 2);
+assert.equal(placed.length, 10);
+assert.deepEqual(placed.places.map(p => p.index), [0]);
+'
+
+    check_js "the order is one rule, shared with the box" "$ROWS_JS" Rows '
+const byId = cell => cell.id;
+assert.deepEqual(Rows.ordered([{ id: "c" }, { id: "a" }, { id: "b" }], ["b", "c"], byId).map(c => c.id), ["b", "c", "a"],
+    "the entries order the list and anything they do not name follows");
+assert.deepEqual(Rows.ordered([{ id: "z" }, { id: "y" }], [], byId).map(c => c.id), ["z", "y"],
+    "rows the entries rank the same keep the order they arrived in");
+assert.deepEqual(Rows.ordered([{ id: "b" }, { id: "a" }], ["a", "b"], byId).map(c => c.id), ["a", "b"]);
+'
+
+    assert_file_contains "$REPO_ROOT/shell/modules/bar/popouts/TrayOverflow.qml" \
+        'return Rows.ordered(list, (GlobalConfig.bar.entries ?? []).map(entry => entry.id), cell => cell.id);' \
+        "the box orders its cells with the same rule the bar places its rows with"
+}
+
+test_a_row_is_written_to_its_place_so_it_can_be_taken_there() {
+    assert_file_not_contains "$BAR" 'GridLayout {' \
+        "no zone hands its rows to a layout, which would rebuild them where they land"
+    assert_file_contains "$BAR_ZONE" 'root.implicitWidth = root.isHorizontal ? placed.length : placed.breadth' \
+        "a zone is as long as the places it hands out"
+    # A row the entries do not name still gets a place after them, so no row can be left where
+    # another one now goes and end up drawn on top of it.
+    assert_file_contains "$ROWS_JS" 'return at < 0 ? (ids || []).length : at;' \
+        "every row the zone can see is placed, named by the entries or not"
+    assert_file_contains "$ROWS_JS" 'return !!row && row.visible !== false && row.length > 0;' \
+        "and a row with no length of its own takes no place, so an empty group leaves no gap"
+    assert_file_contains "$BAR_ZONE" 'item.barZonePlaced = true' \
+        "a row the zone placed says so, so it is animated when it moves next"
+    assert_file_contains "$BAR_ZONE" 'const watcher = rowWatcher.createObject(root, { row: item });' \
+        "a row that changes size reaches the placing from its own signal, not from a snapshot"
+    assert_file_contains "$DELEGATE" 'enabled: wrapper.barZonePlaced' \
+        "and only rows the bar places animate when they are moved"
+    assert_contains "$(sed -n '/Behavior on x {/,/^        }/p' "$DELEGATE")" 'Anim {' \
+        "the slide is the shared animation component, which carries the motion tokens"
+    assert_contains "$(sed -n '/Behavior on x {/,/^        }/p' "$DELEGATE")" 'Anim.DefaultSpatial' \
+        "and it uses the spatial curve a row moving sideways asks for"
 }
 
 run_tests

@@ -133,9 +133,12 @@ Singleton {
     }
 
     function getNetworkIcon(strength: int, isSecure = false): string {
+        // The four bar glyphs are the outline family: `network_wifi` is one step short of
+        // solid, so a full-strength link read as a bar short at the top. The 4-bar glyph is
+        // the solid one, and it is what a full signal has to look like.
         if (isSecure) {
             if (strength >= 80)
-                return "network_wifi_locked";
+                return "signal_wifi_4_bar_lock";
             if (strength >= 60)
                 return "network_wifi_3_bar_locked";
             if (strength >= 40)
@@ -145,7 +148,7 @@ Singleton {
             return "signal_wifi_0_bar";
         } else {
             if (strength >= 80)
-                return "network_wifi";
+                return "signal_wifi_4_bar";
             if (strength >= 60)
                 return "network_wifi_3_bar";
             if (strength >= 40)
@@ -176,21 +179,77 @@ Singleton {
         return "air";
     }
 
+    function resolveNotifIconPath(icon: string, fallback: string): string {
+        const raw = icon.startsWith("/") ? icon : icon.slice("file://".length);
+        // Strip URI query/fragment so ?.png cannot bypass the extension allowlist.
+        const path = raw.split(/[?#]/)[0];
+        const dot = path.lastIndexOf(".");
+        const extension = dot < 0 ? "" : path.slice(dot + 1).toLowerCase();
+        if (!notificationIconExtensions.includes(extension))
+            return fallback;
+
+        return `file://${path}`;
+    }
+
     // The spec lets app_icon be a file:// URI or an absolute path as well as a theme
     // icon name (Electron apps send the path to their bundled PNG). The sender chooses
     // that path, so it is only read when it names a picture: otherwise any file on the
     // machine is something a notification could ask the shell to open.
     function getNotifAppIcon(icon: string): string {
-        if (!icon.startsWith("file://") && !icon.startsWith("/"))
-            return Quickshell.iconPath(icon);
+        if (!icon)
+            return "";
 
-        const path = icon.startsWith("/") ? icon : icon.slice("file://".length);
-        const dot = path.lastIndexOf(".");
-        const extension = dot < 0 ? "" : path.slice(dot + 1).toLowerCase();
-        if (!notificationIconExtensions.includes(extension))
-            return Quickshell.iconPath("application-x-executable");
+        if (!icon.startsWith("file://") && !icon.startsWith("/")) {
+            const themed = Quickshell.iconPath(icon, true);
+            if (themed)
+                return themed;
+            return root.notifDesktopIcon(icon);
+        }
 
-        return icon.startsWith("/") ? `file://${path}` : icon;
+        return root.resolveNotifIconPath(icon, Quickshell.iconPath("application-x-executable"));
+    }
+
+    // AppImage and Electron packages (e.g. WeChat, Signal) often emit an app_icon
+    // theme name that isn't installed in the active icon theme while their .desktop
+    // entry points directly to a bundled PNG/SVG.
+    function notifDesktopIcon(name: string): string {
+        const apps = DesktopEntries.applications.values;
+        const wanted = name.toLowerCase();
+        if (!wanted)
+            return "";
+
+        const entry = DesktopEntries.heuristicLookup(name)
+            ?? apps.find(e => {
+                const stem = e.id.toLowerCase().replace(/\.desktop$/, "");
+                return stem === wanted
+                    || stem.endsWith(`.${wanted}`)
+                    || stem.split(/[-._]/).includes(wanted)
+                    || (e.startupClass ?? "").toLowerCase() === wanted;
+            })
+            ?? null;
+        const icon = entry?.icon ?? "";
+        if (!icon)
+            return "";
+
+        if (icon.startsWith("/") || icon.startsWith("file://"))
+            return root.resolveNotifIconPath(icon, "");
+
+        return Quickshell.iconPath(icon, true);
+    }
+
+    function getNotifImage(img: string): string {
+        if (!img)
+            return "";
+
+        if (img.startsWith("image://icon/")) {
+            const name = img.slice("image://icon/".length);
+            return Quickshell.iconPath(name, true) || root.notifDesktopIcon(name);
+        }
+
+        if (img.startsWith("file://") || img.startsWith("/"))
+            return root.resolveNotifIconPath(img, "");
+
+        return img;
     }
 
     function getNotifIcon(summary: string, urgency: int): string {
@@ -223,13 +282,13 @@ Singleton {
     }
 
     function getVolumeIcon(volume: real, isMuted: bool): string {
-        if (isMuted)
+        // A sink turned all the way down is silent whatever its mute flag says: the flag
+        // only reports the mute button, and turning the volume to zero does not set it.
+        if (isMuted || volume <= 0)
             return "no_sound";
         if (volume >= 0.5)
             return "volume_up";
-        if (volume > 0)
-            return "volume_down";
-        return "volume_mute";
+        return "volume_down";
     }
 
     function getMicVolumeIcon(volume: real, isMuted: bool): string {
@@ -270,7 +329,7 @@ Singleton {
         if (name === "communication")
             return "chat_bubble";
         if (name === "music")
-            return "music_note_2";
+            return "library_music";
         if (name === "todo")
             return "checklist";
         if (name === "sysmon")
@@ -300,10 +359,12 @@ Singleton {
         return icon;
     }
 
+    // The bar reads as full until the battery is down to 95%, and the bars step through
+    // what is left below that: a machine at 97% has nothing to tell you.
     function getBatteryIcon(percentage: real, charging = false): string {
-        if (percentage === 1)
+        if (percentage >= 0.95)
             return charging ? "battery_charging_full" : "battery_full";
-        let level = Math.floor(percentage * 7);
+        let level = Math.round(percentage / 0.95 * 6);
         if (charging && (level === 4 || level === 1))
             level--;
         return charging ? `battery_charging_${(level + 3) * 10}` : `battery_${level}_bar`;

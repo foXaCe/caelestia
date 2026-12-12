@@ -47,15 +47,34 @@ BarIcon {
 
             const vis = root.bar?.visibilities ?? Visibilities.getForActive();
             vis.sidebar = !vis.sidebar;
+            // The click is what opened it, so the pointer must not take it away on its
+            // way over: it stays until it is clicked off, the way the pin holds it.
+            vis.sidebarHeld = vis.sidebar;
             return;
         }
 
         // Hover popouts are a convenience, not the only way in: a click opens the same
         // popout when they are disabled.
+        if (root.popouts && root.popouts.hasCurrent && root.popouts.currentName === root.popoutName) {
+            root.popouts.hasCurrent = false;
+            return;
+        }
         root.openPopout(root.popoutName);
+        if (root.popouts)
+            root.popouts.staysOpen = true;
     }
 
     onContextMenuRequested: root.openPopout("statusiconscontext")
+
+    Component.onCompleted: {
+        if (root.iconId === "clipboard" && root.bar?.screen?.name)
+            Visibilities.registerClipboardIcon(root.bar.screen.name, root);
+    }
+
+    Component.onDestruction: {
+        if (root.iconId === "clipboard" && root.bar?.screen?.name)
+            Visibilities.unregisterClipboardIcon(root.bar.screen.name, root);
+    }
 
     glyphComponent: {
         switch (root.iconId) {
@@ -83,6 +102,8 @@ BarIcon {
             return nightlightComp;
         case "notifications":
             return notificationsComp;
+        case "clipboard":
+            return clipboardComp;
         default:
             return null;
         }
@@ -330,19 +351,20 @@ BarIcon {
                 }
                 return Icons.getBatteryIcon(UPower.displayDevice.percentage, [UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged, UPowerDeviceState.PendingCharge].includes(UPower.displayDevice.state));
             }
-            color: !UPower.onBattery || UPower.displayDevice.percentage > 0.2 ? root.colour : Colours.palette.m3error
+            color: PowerState.onBattery && UPower.displayDevice.percentage <= 0.2 ? Colours.palette.m3error : root.colour
             fill: 1
             fontScale: root.iconScale
         }
     }
 
+    // A peripheral's own glyph rather than a battery: the bar already has one battery, and
+    // a mouse's charge drawn as a second battery read as a duplicate of it. The list is the
+    // one that keeps a device for a moment after it stops reporting, so it stays put.
     Component {
         id: peripheralBatteryComp
 
         GridLayout {
             id: peripheralColumn
-
-            readonly property var excluded: Config.bar.status.peripheralBatteryExcluded
 
             columns: root.isHorizontal ? -1 : 1
             rows: root.isHorizontal ? 1 : -1
@@ -352,22 +374,16 @@ BarIcon {
 
             Repeater {
                 model: ScriptModel {
-                    values: UPower.devices.values.filter(d => !d.isLaptopBattery && d.type !== UPowerDeviceType.LinePower && d.isPresent && !peripheralColumn.excluded.some(e => e === d.model || e === d.nativePath)) // qmllint disable unresolved-type
+                    values: DeviceBatteries.batteries
                 }
 
                 MaterialIcon {
-                    required property UPowerDevice modelData
+                    required property var modelData
 
                     animate: true
-                    text: {
-                        if (modelData.state === UPowerDeviceState.Charging || modelData.state === UPowerDeviceState.PendingCharge)
-                            return "battery_charging_full";
-                        if (modelData.state === UPowerDeviceState.FullyCharged)
-                            return "battery_full";
-                        return Icons.getBatteryIcon(modelData.percentage, false);
-                    }
+                    text: DeviceBatteries.glyph(modelData.type)
                     color: modelData.percentage > 0.2 ? root.colour : Colours.palette.m3error
-                    fill: 1
+                    fill: modelData.state === UPowerDeviceState.Charging || modelData.state === UPowerDeviceState.FullyCharged ? 1 : 0
                     fontScale: root.iconScale
                 }
             }
@@ -396,6 +412,16 @@ BarIcon {
                     return "notifications_unread";
                 return "notifications";
             }
+            fontScale: root.iconScale
+            color: root.colour
+        }
+    }
+
+    Component {
+        id: clipboardComp
+
+        MaterialIcon {
+            text: "content_paste"
             fontScale: root.iconScale
             color: root.colour
         }

@@ -425,6 +425,14 @@ PageBase {
                 }
             }
 
+            ToggleRow {
+                visible: GlobalConfig.general.checkUpdates
+                text: qsTr("System packages")
+                subtext: qsTr("Also notify about distribution and Flatpak updates. Turn off if your system already does")
+                checked: GlobalConfig.general.checkSystemUpdates
+                onToggled: GlobalConfig.general.checkSystemUpdates = checked
+            }
+
             NavRow {
                 last: true
                 visible: GlobalConfig.general.checkUpdates
@@ -586,7 +594,7 @@ PageBase {
             ].concat(GlobalConfig.general.apps.explorer)
             onExited: code => {
                 if (code !== 0)
-                    root.backupError = qsTr("Couldn't open the folder — it is at ~/.config/caelestia-update/backups");
+                    root.backupError = qsTr("Couldn't open the folder. It is at ~/.config/caelestia-update/backups");
             }
         }
 

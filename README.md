@@ -1,15 +1,14 @@
 <div align="center">
 
-<img src="assets/caelestia.svg" width="80" alt="Caelestia logo" />
+<img src="assets/animatedlogo.svg" width="88" alt="Caelestia logo" />
 
-# caelestia-kde
+# Caelestia
 
-[![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793d1?logo=arch-linux&logoColor=white&style=for-the-badge&labelColor=101418)](https://archlinux.org)
-[![Fedora](https://img.shields.io/badge/Fedora-51A2DA?logo=fedora&logoColor=white&style=for-the-badge&labelColor=101418)](https://fedoraproject.org)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?logo=ubuntu&logoColor=white&style=for-the-badge&labelColor=101418)](https://ubuntu.com)
-[![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
+A desktop shell for KDE Plasma 6
 
+[![Release](https://img.shields.io/github/v/release/caelestia-kde/caelestia?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/caelestia-kde/caelestia/validate.yml?branch=dev&style=for-the-badge&label=build&labelColor=101418)](https://github.com/caelestia-kde/caelestia/actions/workflows/validate.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white&style=for-the-badge&labelColor=101418)](https://discord.gg/qTkpHrHp5H)
 
 </div>
@@ -17,111 +16,125 @@
 <!-- markdownlint-disable-next-line MD034 -- a bare URL is what GitHub turns into an inline video player -->
 https://github.com/user-attachments/assets/38b24e7f-fdd9-43db-872b-8c0ac23a44fd
 
-> [!NOTE]
-> This repo is the KDE Plasma port of [`caelestia-dots/shell`](https://github.com/caelestia-dots/shell).
-> For the original
-> Hyprland dotfiles, see [`caelestia-dots/caelestia`](https://github.com/caelestia-dots/caelestia).
+The port started from [caelestia-dots/shell](https://github.com/caelestia-dots/shell), the Hyprland shell by [@soramanew](https://github.com/soramanew).
 
-> Please do not contact the official Caelestia hyprland developers with questions regarding this KDE port.
+Lead Developers:
+[ladybug-me](https://github.com/ladybug-me), [0xSolanaceae](https://github.com/0xSolanaceae)
 
+> [!IMPORTANT]
+> Report problems with the KDE port in this repo. This is an unofficial port, so the Hyprland folks can't help you.
 
-> [!TIP]
-> Questions, setups, or want to contribute? Join the [Discord](https://discord.gg/qTkpHrHp5H).
+## What's included
 
-## Installation
+- A bar with workspaces, tray icons, media controls, weather, clock and power menu, plus a dock that magnifies on hover.
+- A dashboard with calendar, weather, media, system and notes tabs.
+- A launcher with app search and a `>` command mode.
+- A notification center, OSD and clipboard history.
+- An overview with a workspace switcher and live window thumbnails, plus timers and desktop widgets you can edit in place.
+- A lock screen built as a Plasma 6 shell, with fingerprint unlock.
+- Nexus, a settings app for appearance, panels, displays, network, updates and plugins.
+- KWin integration: blur behind panels, global shortcuts, window rules and special workspaces.
 
-**Requirements:** Arch-based, Fedora, or Debian/Ubuntu - KDE Plasma 6 on Wayland, Qt 6.9+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="assets/screenshots/windows.webp" width="470" alt="Dolphin, Kate and Konsole open on the desktop" /></td>
+    <td><img src="assets/screenshots/dashboard.webp" width="470" alt="Dashboard with weather, calendar and system rings" /></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/launcher.webp" width="470" alt="Launcher with app categories and favorites" /></td>
+    <td><img src="assets/screenshots/nexus.webp" width="470" alt="Nexus settings open on the Appearance page" /></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/overview.webp" width="470" alt="Overview with open windows and workspace switcher" /></td>
+    <td><img src="assets/screenshots/lock-screen.webp" width="470" alt="Lock screen with clock, media controls and notifications" /></td>
+  </tr>
+</table>
+
+## Install
+
+Caelestia runs on Arch-based systems, Fedora 42 or later, and Debian-based distributions. You need systemd, KDE Plasma 6 on Wayland and Qt 6.9 or newer. X11 sessions are not supported.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/caelestia-kde/caelestia/main/install.sh | sh
 ```
 
-### Updating
+## Update
 
-- **Installer TUI:** run the installer and choose *Update*
-- **GUI:** Nexus -> Updates -> select branch -> Install Updates
-- **CLI:** `bash update.sh` and choose `main` (stable) or `dev` (bleeding edge)
+Open Nexus with <kbd>Meta</kbd>+<kbd>U</kbd>, go to Updates, pick `main` or `dev`, and press Install Updates.
 
-Shell settings are preserved across updates.
+`main` is the stable branch. `dev` gets changes first and can break. Your shell settings live in `~/.config/caelestia/shell.json` and survive updates.
 
-### Uninstalling
+You can also update from the TUI installer or by running `update.sh` in your checkout.
 
-Open *Settings*, go to the *About* page, and choose *Uninstall Caelestia*. That opens
-the uninstaller in a terminal, where it asks for confirmation of its own.
+## Uninstall
 
-You can also choose *Uninstall* from the installer TUI, or run the script from the
-checkout directly:
+In Nexus, open System, then About, and press Uninstall Caelestia. The uninstaller opens in a terminal and asks you to confirm. It can restore the backups it made during install.
 
-```bash
-bash ./uninstall.sh      # or: bash install.sh --uninstall
-```
-
-A packaged install has no script to run: the row names the package manager's command
-instead.
-
-## Keybinds
-
-| Shortcut | Action |
-| --- | --- |
-| `Meta` | App launcher |
-| `Meta + /` | Keybind cheatsheet |
-| `Meta + X` | Wallpaper Switcher |
-| `Meta + Enter` | Terminal |
-| `Meta + Tab` | Overview |
-| `Meta + 1-5` | Switch workspace |
-| `Meta + B` | Notification sidebar |
-| `Meta + V` | Clipboard history |
-| `Meta + Shift + S` | Screenshot |
-| `Meta + Shift + A` | Google Lens |
-| `Meta + Shift + D` | Text recognition |
-| `Meta + Ctrl + S` | Screen recorder |
-| `Meta + Shift + C` | Color picker |
-| `Meta + Shift + V` | Emoji selector |
-
-## Configuring
-
-Open Nexus (`Meta`, then `>Settings`).
-
-- Appearance: wallpaper, colors, fonts, and the wallpaper slideshow
-- Panels: every bar element, dashboard, launcher, sidebar and overview
-- Desktop: window rules, the context menu, Krohnkite
-- Shortcuts: rebind any built-in shortcut, or add a command shortcut
-- Plugins: browse the store, or install a plugin you built yourself
-
-Set the wallpaper from Appearance. The stock KDE wallpaper manager does not drive
-the color scheme, so using it leaves the shell on stale colors.
-
-Settings are written to `~/.config/caelestia/shell.json`.
+If the shell is not running, run `uninstall.sh` from your checkout, or choose Uninstall in the TUI installer.
 
 ## Troubleshooting
 
-| Problem | Fix |
-| --- | --- |
-| Widgets not appearing | Log out and back in, or run `caelestia shell -d` |
-| Colors not applying | Run `caelestia scheme set -n dynamic`, or `caelestia wallpaper -f <image>`. See [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#34-colors-not-applying) |
-| Install failed mid-way | Re-run `bash ./scripts/setup.sh` |
-| Full reset needed | See [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) covers build failures, colors that don't apply, blur and screencast problems, lock screen issues and failed updates, with the command to run for each.
 
-For detailed logs, enable Debug Mode in Nexus -> About -> Advanced, then run
-`caelestia shell -l`. Bug reports and questions go to
-[GitHub Issues](https://github.com/caelestia-kde/caelestia/issues).
+## FAQ
 
-## Repository layout
+<details>
+<summary>Do I need Hyprland?</summary>
 
+No. This is the Plasma 6 build and it runs on KWin. Hyprland is only needed for the original [caelestia-dots/caelestia](https://github.com/caelestia-dots/caelestia) dotfiles.
+</details>
+
+<details>
+<summary>Does it replace Plasma?</summary>
+
+Plasma keeps running and KWin stays the compositor. Caelestia draws the bar, the desktop and the lock screen itself.
+</details>
+
+<details>
+<summary>Will it change my KDE settings?</summary>
+
+It writes the settings it needs, including shortcuts, window rules, autostart entries and the login theme, and keeps backups of the files it replaces. Uninstall can put them back. Your own dotfiles stay untouched.
+</details>
+
+<details>
+<summary>Which branch should I use?</summary>
+
+`main` for daily use, `dev` to test what lands next. The Updates page in Nexus lets you switch.
+</details>
+
+## Contributing
+
+Pull requests go to the `dev` branch.
+
+```bash
+git clone https://github.com/caelestia-kde/caelestia ~/caelestia-kde
+cd ~/caelestia-kde
+bash scripts/setup.sh
 ```
-installer/     TUI installer and the per-distro package lists
-  tui/         C++ TUI source and its CMakeLists
-  data/        menu.json, theme.json, tui.version
-  distro/      per-distro package installation (arch, debian, fedora)
-scripts/       install/update pipeline: the numbered steps and their shared lib/
-src/           files copied onto the system, plus the vendored submodules
-shell/         the QML shell and its C++ QML plugin
-docs/          guides, plus design notes under docs/architecture/
-tests/         bash tests for the step-script helpers
-tools/         repo maintenance scripts, never shipped
-assets/        the logo and screenshots used by the docs
-.github/       workflows, issue and PR templates, CI checks
-```
+
+[.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) covers the edit, test and restart loop for QML, the C++ plugin, the lock screen and the installer, plus the code style. Design notes for the KWin plugin, blur, lock screen and shortcuts live in [docs/architecture](docs/architecture). CI runs the checks on every pull request, and the [Discord](https://discord.gg/qTkpHrHp5H) is the fastest place to ask a question.
+
+## Credits
+
+- [caelestia-dots/shell](https://github.com/caelestia-dots/shell) and [caelestia-dots/caelestia](https://github.com/caelestia-dots/caelestia) by [@soramanew](https://github.com/soramanew) for the design language and the shell this port is built on.
+- [ladybug-me](https://github.com/ladybug-me) for leading the KDE port.
+- [0xSolanaceae](https://github.com/0xSolanaceae) for maintaining it.
+- [Bali10050](https://github.com/Bali10050/Darkly) for Darkly Qt.
+- [wrymt](https://github.com/wrymt/darkly-gtk) for Darkly GTK.
+- [Haidir](https://bitbucket.org/dirn-typo/yet-another-monochrome-icon-set) for the icon set.
+- [liixini](https://github.com/liixini/skwd-wall) for skwd-wall.
+- [luisbocanegra](https://github.com/luisbocanegra/plasma-audio-visualizer) for plasma-audio-visualizer.
+- [dim-ghub](https://github.com/dim-ghub/caelestia-shell) for the v2.0.0 features.
+- [dharmx](https://github.com/dharmx/walls) for the default wallpapers.
+- [ItsXyzzy](https://github.com/ItsXyzzy) for Desktop Tabs and the battery popout ([mods.craigdowdall.dev](https://mods.craigdowdall.dev/)).
+
+## License
+
+Caelestia is released under the GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+## Star history
 
 <a href="https://www.star-history.com/?repos=caelestia-kde%2Fcaelestia&type=date&legend=top-left">
  <picture>
@@ -130,20 +143,3 @@ assets/        the logo and screenshots used by the docs
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=caelestia-kde/caelestia&type=date&legend=top-left&sealed_token=NFI4jXcoZAI26MlGX2jEasHMRd1PIS09clm_CVDS7SFGajH3wiHlN72P8WzuOQT2k2F71ZOCGl_xoy8eVpWlWtA0ACY3koK0NIS1-vLecN0vbvYgrZDN9kp8sQn7NT2xPNeilgrmzYWTzgdQYgskaDMGophAKmy6r6LUfQj8iFjy-Gunuqnte3EY14fX" />
  </picture>
 </a>
-
-## Credits
-
-- [caelestia-dots/shell](https://github.com/caelestia-dots/shell) and the [Caelestia dotfiles](https://github.com/caelestia-dots/caelestia) by [@soramanew](https://github.com/soramanew) - the design language, shell and dotfiles this port is built on
-- [ladybug-me](https://github.com/ladybug-me) - KDE port lead
-- [0xSolanaceae](https://github.com/0xSolanaceae) - Head maintainer
-- [Bali10050](https://github.com/Bali10050/Darkly) - Darkly Qt
-- [wrymt](https://github.com/wrymt/darkly-gtk) - Darkly GTK
-- [Haidir](https://bitbucket.org/dirn-typo/yet-another-monochrome-icon-set) - icon set
-- [liixini](https://github.com/liixini/skwd-wall) - skwd-wall
-- [luisbocanegra](https://github.com/luisbocanegra/plasma-audio-visualizer) - plasma-audio-visualizer
-- [dim-ghub](https://github.com/dim-ghub/caelestia-shell) - v2.0.0 features
-- [dharmx](https://github.com/dharmx/walls) - default wallpapers
-
-## License
-
-GPL-3.0-or-later - see [LICENSE](LICENSE).

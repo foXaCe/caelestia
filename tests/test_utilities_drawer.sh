@@ -17,7 +17,7 @@ test_the_window_takes_the_keyboard_from_the_panels_it_holds() {
     assert_contains "$panels" 'readonly property bool wantsKeyboard:' \
         "the panels are the ones that know whether any of them owns a text field"
     assert_contains "$panels" 'utilities.offsetScale < 1' \
-        "the timers are text fields, so the drawer has to be in that answer"
+        "the utilities drawer has to be in that answer too"
     assert_contains "$panels" 'The OSD is deliberately absent' \
         "and the exception has to be written down, or the next panel guesses"
     assert_contains "$window" 'readonly property bool wantsKeyboard: panels.wantsKeyboard' \
@@ -63,6 +63,20 @@ test_a_centred_panel_keeps_out_of_the_side_column() {
         "and the column is only as wide as the part of it that is showing"
     assert_contains "$panels" 'Math.min(centred, parent.width - column - width - gap)' \
         "the dashboard is centred on the room the column leaves, or its right edge ends up under the cards"
+}
+
+test_a_popout_in_the_stack_s_corner_pushes_it_aside() {
+    local panels
+    panels="$(cat "$PANELS")"
+
+    assert_contains "$panels" 'readonly property real notifPopoutInset:' \
+        "the popout and the notification stack share a corner, so one of them has to give way"
+    assert_contains "$panels" 'property real popoutInset: root.notifPopoutInset' \
+        "the notification stack receives the measured popout clearance"
+    assert_contains "$panels" 'return Math.max(0, parent.height - implicitHeight - popoutInset);' \
+        "the stack sits above the menu the user just opened instead of over it"
+    assert_contains "$panels" 'const corner = root.notifCornerRect;' \
+        "measured from the corner, not from where the stack has been pushed to, or the two chase each other"
 }
 
 run_tests

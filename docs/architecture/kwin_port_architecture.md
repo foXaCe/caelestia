@@ -2,7 +2,7 @@
 
 The C++ plugin behind the shell's KWin integration, and the API it exposes to QML.
 
-![The Caelestia shell](../../assets/shell-screenshot.png)
+![The Caelestia shell](../../assets/screenshots/dashboard.webp)
 
 ## Why the plugin exists
 
@@ -18,7 +18,7 @@ The current plugin talks to KWin and Wayland in-process:
 
 ## QML API
 
-The C++ singletons below are exposed to QML as `Caelestia.*`.
+The C++ singletons are exposed to QML as `Caelestia.*`.
 
 ### KWinActiveWindowBridge
 

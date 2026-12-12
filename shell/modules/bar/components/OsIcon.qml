@@ -10,16 +10,29 @@ Item {
     id: root
 
     required property var bar
+    // The dock's launcher tile asks for a larger logo than the bar's default.
+    property real iconSize: Math.round(Tokens.font.body.large.pointSize * 1.2)
+    property bool registerForLauncher: false
 
-    implicitWidth: Math.round(Tokens.font.body.large.pointSize * 1.2)
-    implicitHeight: Math.round(Tokens.font.body.large.pointSize * 1.2)
+    implicitWidth: Math.round(root.iconSize)
+    implicitHeight: Math.round(root.iconSize)
+
+    Component.onCompleted: {
+        if (root.registerForLauncher && root.bar)
+            root.bar.osIconItem = root;
+    }
+
+    Component.onDestruction: {
+        if (root.bar && root.bar.osIconItem === root)
+            root.bar.osIconItem = null;
+    }
 
     StateLayer {
         anchors.fill: undefined
         anchors.centerIn: parent
         implicitWidth: root.implicitWidth + Tokens.padding.medium
         implicitHeight: root.implicitHeight + Tokens.padding.medium
-        radius: Tokens.rounding.full
+        radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
@@ -57,8 +70,8 @@ Item {
         id: caelestiaLogo
 
         Logo {
-            implicitWidth: Math.round(Tokens.font.body.large.pointSize * 1.6)
-            implicitHeight: Math.round(Tokens.font.body.large.pointSize * 1.6)
+            implicitWidth: Math.round(root.iconSize * 4 / 3)
+            implicitHeight: Math.round(root.iconSize * 4 / 3)
         }
     }
 
@@ -67,7 +80,7 @@ Item {
 
         ColouredIcon {
             source: SysInfo.osLogo
-            implicitSize: Math.round(Tokens.font.body.large.pointSize * 1.2)
+            implicitSize: Math.round(root.iconSize)
             colour: Colours.palette.m3tertiary
         }
     }
@@ -85,7 +98,7 @@ Item {
 
         ColouredIcon {
             source: SysInfo.osLogo
-            implicitSize: Math.round(Tokens.font.body.large.pointSize * 1.2 * (SysInfo.customLogoSize / 100))
+            implicitSize: Math.round(root.iconSize * (SysInfo.customLogoSize / 100))
             colour: Colours.palette.m3tertiary
         }
     }
@@ -95,8 +108,8 @@ Item {
 
         IconImage {
             source: SysInfo.osLogo
-            implicitWidth: Math.round(Tokens.font.body.large.pointSize * 1.2 * (SysInfo.customLogoSize / 100))
-            implicitHeight: Math.round(Tokens.font.body.large.pointSize * 1.2 * (SysInfo.customLogoSize / 100))
+            implicitWidth: Math.round(root.iconSize * (SysInfo.customLogoSize / 100))
+            implicitHeight: Math.round(root.iconSize * (SysInfo.customLogoSize / 100))
         }
     }
 }

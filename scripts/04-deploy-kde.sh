@@ -9,6 +9,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/privileges.sh"
 
 BUNDLE_DIR="${BUNDLE_DIR:?BUNDLE_DIR not set}"
 
+# The untouched copy of the stock Breeze login theme, kept where uninstall.sh looks for it.
+BREEZE_THEME_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/caelestia/breeze-theme.conf.orig"
+
 darkly_decoration_installed() {
     local plugin_dir
     plugin_dir="$(qtpaths6 --plugin-dir 2>/dev/null || true)"
@@ -33,6 +36,16 @@ patch_breeze_login_wallpaper() {
     # and the edit is best-effort either way.
     if ! install_is_packaged &&
         [[ -f /usr/share/sddm/themes/breeze/theme.conf ]]; then
+        # The stock file is copied out before the first rewrite so uninstall.sh can put it
+        # back; nothing else records what the background line said.
+        if [[ ! -s "$BREEZE_THEME_STATE" ]]; then
+            mkdir -p "$(dirname -- "$BREEZE_THEME_STATE")"
+            if ! caelestia_sudo cat /usr/share/sddm/themes/breeze/theme.conf > "$BREEZE_THEME_STATE" 2>/dev/null ||
+                [[ ! -s "$BREEZE_THEME_STATE" ]]; then
+                rm -f "$BREEZE_THEME_STATE"
+                warn "Could not save the stock Breeze login screen configuration before changing it."
+            fi
+        fi
         caelestia_sudo sed -i "s|^background=.*|background=$escaped|" /usr/share/sddm/themes/breeze/theme.conf 2>/dev/null || true
     fi
 }
@@ -46,15 +59,42 @@ set -uo pipefail
 
 private_mime_types='application/x-krita-|image/x-inkscape-svg'
 
-for helper in wl-paste cliphist wl-clip-persist; do
+for helper in wl-paste cliphist; do
     command -v "$helper" >/dev/null 2>&1 || { echo "missing: $helper" >&2; exit 1; }
 done
 
 wl-paste --type text --watch cliphist store &
+text_pid=$!
 wl-paste --type image --watch cliphist store &
-wl-clip-persist --clipboard regular \
-    --all-mime-type-regex "(?i)^(?!(?:${private_mime_types})).+" &
-wait -n
+image_pid=$!
+
+persist_pid=""
+if command -v wl-clip-persist >/dev/null 2>&1; then
+    wl-clip-persist --clipboard regular \
+        --all-mime-type-regex "(?i)^(?!(?:${private_mime_types})).+" &
+    persist_pid=$!
+else
+    echo "warning: missing: wl-clip-persist (continuing without clipboard persistence)" >&2
+fi
+
+trap 'kill "$text_pid" "$image_pid" ${persist_pid:+"$persist_pid"} 2>/dev/null || true; exit 0' INT TERM
+
+exited_pid=""
+while true; do
+    wait -n -p exited_pid "$text_pid" "$image_pid" ${persist_pid:+"$persist_pid"}
+    status=$?
+    if [[ -n "$persist_pid" && "$exited_pid" == "$persist_pid" ]]; then
+        if (( status != 0 )); then
+            echo "warning: wl-clip-persist exited with status $status; continuing without clipboard persistence" >&2
+        fi
+        persist_pid=""
+        continue
+    fi
+    break
+done
+
+kill "$text_pid" "$image_pid" ${persist_pid:+"$persist_pid"} 2>/dev/null || true
+exit "$status"
 RUNNER
     chmod +x "$HOME/.local/bin/caelestia-cliphist"
 
@@ -99,6 +139,12 @@ if [[ "${APPLY_DARKLY:-true}" == "true" ]]; then
             --key "library" "org.kde.darkly" 2>/dev/null || true
         kwriteconfig6 --file kwinrc --group "org.kde.kdecoration2" \
             --key "theme" "@darkly" 2>/dev/null || true
+        # KWin clips the window's border radius to the client area only; a decoration
+        # draws its titlebar outside that clip, so a maximized window keeps square top
+        # corners. Telling Darkly to keep its border on maximized windows makes it paint
+        # all four corners rounded, which is what matches the rest of Caelestia.
+        kwriteconfig6 --file darklyrc --group "Windeco" \
+            --key "DrawBorderOnMaximizedWindows" "true" 2>/dev/null || true
     else
         kwriteconfig6 --file kwinrc --group "org.kde.kdecoration2" \
             --key "library" "org.kde.breeze" 2>/dev/null || true

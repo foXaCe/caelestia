@@ -26,15 +26,15 @@ Item {
 
     property real padding: Tokens.padding.medium
 
-    readonly property real rawScale: !isNaN(Config.bar.scale) ? Config.bar.scale : 1.0
-    readonly property real scaleFactor: rawScale < 1.0 ? Math.sqrt(Math.max(0.1, rawScale)) : rawScale
-    readonly property int barThickness: Math.round(Tokens.sizes.bar.innerWidth * scaleFactor)
-    readonly property int baseThickness: Tokens.sizes.bar.innerWidth
-    readonly property int effectiveThickness: rawScale < 1.0 ? baseThickness : barThickness
-    readonly property real configuredItemSize: Math.max(16, Math.min(effectiveThickness, Config.bar.dock.iconSize || 32))
-    // Icon size of a dock item. Derived from the configured item size rather than the
-    // delegate's laid-out width, which is still 0 while the delegate is being created.
-    readonly property real iconSize: Math.round(configuredItemSize * 0.7 / 2) * 2
+    readonly property real configuredItemSize: Math.max(16, Math.min(bar.thickness, Config.bar.dock.iconSize))
+    readonly property real iconRatio: Config.bar.dock.magnification ? Math.min(0.75, 1 / Math.max(1, Config.bar.dock.maxMagnification)) : 0.85
+    // Rounded down to an even number: crisp on pixel boundaries and still inside the tile.
+    readonly property real iconSize: Math.floor(configuredItemSize * iconRatio / 2) * 2
+    // The launcher tile is drawn as the list header, so it takes a slot of its own:
+    // the container has to ask for room for it and the pointer maths has to skip it.
+    readonly property bool launcherShown: Config.bar.dock.showLauncher
+    readonly property int launcherSlots: launcherShown ? 1 : 0
+    readonly property real launcherAdvance: launcherShown ? container.itemSize + root.spacing : 0
 
     function publishMinimizeGeometry(): void {
         const win = QsWindow.window;
@@ -43,16 +43,18 @@ Item {
 
         const origin = listView.mapToItem(null, 0, 0);
         DockManager.publishMinimizeGeometries(
+            root.screenName,
             root,
             win,
             bar.isHorizontal,
-            origin.x,
-            origin.y,
+            bar.isHorizontal ? origin.x + root.launcherAdvance : origin.x,
+            bar.isHorizontal ? origin.y : origin.y + root.launcherAdvance,
             container.itemSize,
             root.spacing,
             bar.isHorizontal ? listView.width : listView.height,
             bar.isHorizontal ? listView.contentX : listView.contentY,
-            Config.bar.position
+            Config.bar.position,
+            "bar"
         );
     }
 
@@ -61,7 +63,7 @@ Item {
     }
 
     function scrollByWheel(angleDelta: point, pixelDelta: point): void {
-        if (DockManager.isDragging) return;
+        if (DockManager.reordering) return;
 
         const isH = bar.isHorizontal;
         const fullSpan = Math.max(isH ? listView.contentWidth : listView.contentHeight, container.__computedContentWidth);
@@ -119,44 +121,30 @@ Item {
         if (bar.popouts.hasCurrent && bar.popouts.currentName === "dockcontext") return;
 
         const itemSize = container.itemSize;
-        const itemWidthWithSpacing = itemSize + spacing;
         const adjustedPos = isHorizontal ? relPos - container.x - padding : relPos - container.y - padding;
-        const scrolled = isHorizontal ? listView.contentX : listView.contentY;
         const visibleSpan = isHorizontal ? listView.width : listView.height;
 
-        if (adjustedPos < 0 || adjustedPos > visibleSpan) {
+        // Forgiving by one slot on each end: the list scrolls under the tile's header, so
+        // a pointer over the first or last icon can read as just outside the span.
+        if (adjustedPos < -itemSize || adjustedPos > visibleSpan + itemSize) {
             bar.popouts.hasCurrent = false;
             return;
         }
 
-        const index = Math.floor((adjustedPos + scrolled) / itemWidthWithSpacing);
-
-        if (index >= 0 && index < DockManager.modelDataArray.length) {
-            bar.popouts.currentName = "dockhover";
-            const centerOffset = index * itemWidthWithSpacing + itemSize / 2 - scrolled;
-            if (centerOffset < 0 || centerOffset > visibleSpan) {
-                bar.popouts.hasCurrent = false;
-                return;
-            }
-            const absoluteCenter = isHorizontal
-                ? container.mapToItem(null, padding + centerOffset, 0).x
-                : container.mapToItem(null, 0, padding + centerOffset).y;
-
-            bar.popouts.sourcePanel = "bar";
-            bar.popouts.currentCenter = absoluteCenter;
-            bar.popouts.dockModel = DockManager.modelDataArray[index];
-            bar.popouts.hasCurrent = true;
-        }
+        // Which item is hovered comes from the item itself; working an index out here
+        // needed the header slot and drifted, closing the preview of the icons at the ends.
     }
 
     implicitWidth: bar.isHorizontal ? container.width : container.implicitWidth
     implicitHeight: bar.isHorizontal ? container.implicitHeight : container.height
 
+    // The dock lists the windows of its own monitor, so every consumer asks the manager
+    // for the model of this screen instead of a single shared one.
+    readonly property string screenName: (root.bar && root.bar.screen) ? root.bar.screen.name : ""
+
     Component.onCompleted: {
-        if (root.bar && root.bar.screen) {
-            DockManager.targetScreen = root.bar.screen.name;
+        if (root.bar && root.bar.screen)
             Visibilities.registerDock(root.bar.screen, root);
-        }
     }
 
     Component.onDestruction: {
@@ -184,15 +172,15 @@ Item {
     StyledRect {
         id: container
 
-        property int __itemCount: DockManager.count
+        property int __itemCount: DockManager.dock(root.screenName, "bar").count + root.launcherSlots
         property real itemSize: root.configuredItemSize
         property real __computedContentWidth: __itemCount > 0 ? __itemCount * itemSize + (__itemCount - 1) * root.spacing : 0
 
+        // The bar draws its rows zone by zone; ask each zone what it holds rather than
+        // for a list the bar never had, or the dock would read as middle wherever it sits.
         property string currentZone: {
-            if (!bar) return "middle";
-            if (bar.leftEntries.some(e => e.id === "dock")) return "left";
-            if (bar.rightEntries.some(e => e.id === "dock")) return "right";
-            return "middle";
+            const zone = bar.zones.find(z => z.entries.some(e => e.id === "dock"));
+            return zone ? zone.zone : "middle";
         }
 
         property real availableSize: {
@@ -248,8 +236,8 @@ Item {
         property int maxVerticalItems: Math.max(0, Math.floor((availableSize - padding * 2 - itemSize * 0.5) / (itemSize + spacing)))
         property real maxVerticalSize: maxVerticalItems >= 1 ? ((maxVerticalItems + 0.5) * itemSize + maxVerticalItems * spacing + padding * 2) : availableSize
 
-        color: DockManager.count > 0 ? Colours.tPalette.m3surfaceContainer : Qt.alpha(Colours.tPalette.m3surfaceContainer, 0)
-        radius: Tokens.rounding.full
+        color: Qt.alpha(Colours.tPalette.m3surfaceContainer, Config.bar.dock.background && __itemCount > 0 ? Config.bar.widgetBackgroundOpacity : 0)
+        radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
         implicitWidth: bar.isHorizontal ? (__computedContentWidth + padding * 2) : bar.thickness
         implicitHeight: bar.isHorizontal ? bar.thickness : (__computedContentWidth + padding * 2)
         width: bar.isHorizontal ? Math.min(implicitWidth, maxHorizontalSize) : implicitWidth
@@ -258,7 +246,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            enabled: DockManager.count > 0
+            enabled: container.__itemCount > 0
 
             onClicked: mouse => {
                 const popouts = root.bar?.popouts;
@@ -333,10 +321,14 @@ Item {
                     Anim { properties: "x,y"; type: Anim.FastSpatial }
                 }
 
+                // Kept mounted and collapsed: the list does not always rebuild a header
+                // that comes back from null, and a header of width 0 costs nothing.
+                header: launcherTile
+
                 model: DelegateModel {
                     id: visualModel
 
-                    model: DockManager.listModel
+                    model: DockManager.dock(root.screenName, "bar").model
                     delegate: dockDelegate
                 }
             }
@@ -368,14 +360,51 @@ Item {
             }
         }
 
+        // A fixed tile that opens the launcher. Its width carries the list spacing so the
+        // icon keeps the same gap to the first app as the apps have between them.
+        Component {
+            id: launcherTile
+
+            Item {
+                width: root.bar.isHorizontal ? (root.launcherShown ? container.itemSize + root.spacing : 0) : container.itemSize
+                height: root.bar.isHorizontal ? container.itemSize : (root.launcherShown ? container.itemSize + root.spacing : 0)
+                visible: root.launcherShown
+
+                OsIcon {
+                    x: root.bar.isHorizontal ? Math.round((container.itemSize - width) / 2) : Math.round((parent.width - width) / 2)
+                    y: root.bar.isHorizontal ? Math.round((parent.height - height) / 2) : Math.round((container.itemSize - height) / 2)
+                    bar: root.bar
+                    iconSize: root.iconSize
+                }
+
+                // The launcher is not an app, so it has nothing to preview: hovering it
+                // drops whatever preview the previous icon left open.
+                Item {
+                    width: container.itemSize
+                    height: container.itemSize
+
+                    HoverHandler {
+                        onHoveredChanged: {
+                            if (hovered && bar.popouts.currentName === "dockhover")
+                                bar.popouts.hasCurrent = false;
+                        }
+                    }
+                }
+            }
+        }
+
         Component {
             id: dockDelegate
 
             DockItem {
                 id: itemDelegate
 
+                screenName: root.screenName
+
                 itemSize: container.itemSize
                 iconSize: root.iconSize
+                maxMagnification: Config.bar.dock.magnification ? (Config.bar.dock.maxMagnification ?? 1.0) : 1.0
+                fixedTile: true
                 recolourIcons: Config.bar.dock.recolourIcons
                 showBadges: Config.bar.dock.showBadges
                 launchingStyle: Config.bar.dock.launchingStyle ?? "circle"
@@ -395,7 +424,24 @@ Item {
                     const halfGap = root.spacing / 2;
                     return cursorPos >= (itemStart - halfGap) && cursorPos < (itemStart + itemSpan + halfGap);
                 }
-                magnificationScale: 1.0
+                // Same falloff as the floating dock: the item under the pointer grows
+                // the most and its neighbours less, out to a little over two items.
+                magnificationScale: {
+                    if (!Config.bar.dock.magnification || !dockHover.hovered)
+                        return 1.0;
+                    const p = root.mapToItem(container, dockHover.point.position.x, dockHover.point.position.y);
+                    const cursorPos = bar.isHorizontal ? p.x : p.y;
+                    const origin = itemDelegate.mapToItem(container, 0, 0);
+                    const itemStart = bar.isHorizontal ? origin.x : origin.y;
+                    const itemSpan = bar.isHorizontal ? itemDelegate.width : itemDelegate.height;
+                    const itemEnd = itemStart + itemSpan;
+                    const dist = cursorPos < itemStart ? itemStart - cursorPos : cursorPos > itemEnd ? cursorPos - itemEnd : 0;
+                    const reach = (container.itemSize + root.spacing) * 2.2;
+                    if (dist >= reach)
+                        return 1.0;
+                    const factor = (1.0 + Math.cos((dist / reach) * Math.PI)) / 2.0;
+                    return 1.0 + ((Config.bar.dock.maxMagnification ?? 1.0) - 1.0) * factor;
+                }
             }
         }
     }

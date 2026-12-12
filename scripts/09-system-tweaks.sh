@@ -10,7 +10,19 @@ echo ""
 echo "  Caelestia  Live System Tweaks"
 echo ""
 
+# This script runs again on every update, so anything it would only ever override stays
+# with the install: turning the OSD or the splash back on, or re-adding panels someone
+# removed, is a choice an update must not quietly undo.
+fresh_install_only() {
+    if [[ "${CAELESTIA_FRESH_INSTALL:-0}" == "1" ]]; then
+        return 0
+    fi
+    skip "Not an install - leaving $1 alone."
+    return 1
+}
+
 tweak_disable_kde_osd() {
+    fresh_install_only "the KDE OSD settings" || return 0
     info "Disabling KDE OSD popups (volume/brightness)..."
 
     kwriteconfig6 --file plasmarc --group "OSD" --key "Enabled" "false" 2>/dev/null || true
@@ -42,6 +54,7 @@ tweak_five_desktops() {
 }
 
 tweak_remove_panels() {
+    fresh_install_only "the Plasma panels" || return 0
     if ! first_install; then
         skip "Not a first install - leaving Plasma panels alone."
         return 0
@@ -108,6 +121,7 @@ EOF
 }
 
 tweak_no_splash_screen() {
+    fresh_install_only "the Plasma splash screen" || return 0
     info "Turning off the Plasma startup splash..."
 
     kwriteconfig6 --file ksplashrc --group KSplash --key Engine "none" 2>/dev/null || true
@@ -162,7 +176,7 @@ tweak_default_shell() {
 
         if [[ "$current_shell" == "$shell_path" ]]; then
             info "Shell is already set to $shell_path. Skipping chsh."
-        else
+        elif fresh_install_only "the login shell"; then
             caelestia_sudo_quiet chsh -s "$shell_path" "$(id -un)" 2>/dev/null || warn "Failed to change shell without prompting. You may need to run 'sudo chsh -s $shell_path $(id -un)' manually."
         fi
 
@@ -193,6 +207,14 @@ tweak_user_avatar_symlinks() {
     if [[ -e "$HOME/.face.icon" || -L "$HOME/.face.icon" ]]; then
         # shellcheck disable=SC2088
         info "~/.face.icon already exists. Skipping avatar setup."
+        return 0
+    fi
+
+    # A real ~/.face is the user's own avatar file; linking over it replaces the picture
+    # they chose with the AccountsService one.
+    if [[ -e "$HOME/.face" ]] && [[ ! -L "$HOME/.face" ]]; then
+        # shellcheck disable=SC2088
+        info "~/.face is a file of your own. Skipping avatar setup."
         return 0
     fi
 

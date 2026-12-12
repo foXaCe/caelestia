@@ -81,7 +81,7 @@ inline QJsonObject defaultKeybinds() {
         { QStringLiteral("refreshDevices"), QStringLiteral("") }, { QStringLiteral("mediaToggle"), QStringLiteral("") },
         { QStringLiteral("mediaPrev"), QStringLiteral("") }, { QStringLiteral("mediaNext"), QStringLiteral("") },
         { QStringLiteral("mediaStop"), QStringLiteral("") }, { QStringLiteral("clearNotifs"), QStringLiteral("") },
-        { QStringLiteral("workspace1"), QStringLiteral("Meta+1") },
+        { QStringLiteral("toggleDnd"), QStringLiteral("") }, { QStringLiteral("workspace1"), QStringLiteral("Meta+1") },
         { QStringLiteral("workspace2"), QStringLiteral("Meta+2") },
         { QStringLiteral("workspace3"), QStringLiteral("Meta+3") },
         { QStringLiteral("workspace4"), QStringLiteral("Meta+4") },
@@ -90,7 +90,11 @@ inline QJsonObject defaultKeybinds() {
         { QStringLiteral("workspace7"), QStringLiteral("Meta+7") },
         { QStringLiteral("workspace8"), QStringLiteral("Meta+8") },
         { QStringLiteral("workspace9"), QStringLiteral("Meta+9") },
-        { QStringLiteral("workspace10"), QStringLiteral("Meta+0") } };
+        { QStringLiteral("workspace10"), QStringLiteral("Meta+0") },
+        { QStringLiteral("clockCalendar"), QStringLiteral("") }, { QStringLiteral("clockTimer"), QStringLiteral("") },
+        { QStringLiteral("clockFocus"), QStringLiteral("") }, { QStringLiteral("clockStopwatch"), QStringLiteral("") },
+        { QStringLiteral("clockWorld"), QStringLiteral("") }, { QStringLiteral("focusToggle"), QStringLiteral("") },
+        { QStringLiteral("clockPause"), QStringLiteral("") } };
 }
 
 } // namespace caelestia::config

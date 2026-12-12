@@ -25,6 +25,10 @@ FloatingWindow {
     readonly property var history: entriesModel.list.slice().sort((a, b) => b.revision - a.revision)
     readonly property int unreadCount: entriesModel.list.filter(entry => !root.acknowledged.includes(entry.revision)).length
     readonly property string latestRelease: root.history.length > 0 ? root.history[0].version : ""
+    // The full list of changes for the release this shell is running. It used to be the
+    // last row of the list; the footer keeps it one click away without it reading as
+    // another change.
+    readonly property string releaseNotesUrl: CUtils.version ? `https://github.com/caelestia-kde/caelestia/releases/tag/v${CUtils.version}` : ""
     // A dot on every row marks nothing, so the dots only appear once part of the release is read.
     readonly property bool partlyRead: root.unreadCount > 0 && root.unreadCount < root.entries.length
 
@@ -64,7 +68,7 @@ FloatingWindow {
             const parts = String(entry.date).split("-");
             if (parts.length !== 3)
                 return String(entry.date);
-            return Qt.formatDate(new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])), "d MMM yyyy");
+            return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).toLocaleDateString(Time.locale, "d MMM yyyy");
         }
         return "";
     }
@@ -112,15 +116,12 @@ FloatingWindow {
         root.loaded = true;
         if (root.unreadCount > 0 && root.showAfterUpdate)
             root.reveal(true);
-        else
-            root.applyVisibility();
     }
 
     function reveal(animate: bool): void {
         if (!animate || !Tokens.anim.enabled)
             root.hasAnimated = true;
         root.shown = true;
-        root.applyVisibility();
     }
 
     function skipIntro(): void {
@@ -136,7 +137,6 @@ FloatingWindow {
     function close(): void {
         root.acknowledgeAll();
         root.shown = false;
-        root.applyVisibility();
     }
 
     function toggle(): void {
@@ -146,9 +146,10 @@ FloatingWindow {
             root.reveal(false);
     }
 
-    function applyVisibility(): void {
-        root.visible = root.loaded && root.shown;
-    }
+    // A window is visible unless it is told otherwise, so this has to be a binding: set from
+    // the state file instead, the window maps for the moment it takes to read that file and
+    // anyone with everything already read sees a flash of it at every start.
+    visible: root.loaded && root.shown
 
     color: Colours.tPalette.m3surface
     surfaceFormat.opaque: false
@@ -453,6 +454,17 @@ FloatingWindow {
                     Layout.fillWidth: true
                 }
 
+                IconTextButton {
+                    visible: root.releaseNotesUrl !== ""
+                    icon: "open_in_new"
+                    text: qsTr("Release notes")
+
+                    onClicked: {
+                        Launch.openUrl(root.releaseNotesUrl);
+                        root.close();
+                    }
+                }
+
                 TextButton {
                     text: qsTr("Got it")
                     type: TextButton.Filled
@@ -691,20 +703,24 @@ FloatingWindow {
                         }
                     }
 
-                    IconTextButton {
+                    RowLayout {
                         Layout.alignment: Qt.AlignLeft
-                        visible: row.entry && row.entry.settingsPage !== undefined
-                        icon: "settings"
-                        text: qsTr("Open in Settings")
+                        spacing: Tokens.spacing.small
 
-                        onClicked: {
-                            const pageKey = row.entry.settingsPage;
-                            const subPage = row.entry.settingsSubPage ?? PageRegistry.defaultSubPageForKey(pageKey);
-                            WindowFactory.create(null, {
-                                initialPageIdx: pageKey,
-                                initialSubPage: subPage
-                            });
-                            root.close();
+                        IconTextButton {
+                            visible: row.entry && row.entry.settingsPage !== undefined
+                            icon: "settings"
+                            text: qsTr("Open in Settings")
+
+                            onClicked: {
+                                const pageKey = row.entry.settingsPage;
+                                const subPage = row.entry.settingsSubPage ?? PageRegistry.defaultSubPageForKey(pageKey);
+                                WindowFactory.create(null, {
+                                    initialPageIdx: pageKey,
+                                    initialSubPage: subPage
+                                });
+                                root.close();
+                            }
                         }
                     }
                 }

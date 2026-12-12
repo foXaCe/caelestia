@@ -5,15 +5,16 @@ import Caelestia.Config
 import qs.components
 import qs.services
 import qs.utils
+import qs.modules.bar
 
 StyledRect {
     id: root
 
     readonly property bool isHorizontal: Config.bar.position === "top" || Config.bar.position === "bottom"
-    readonly property int barThickness: Math.round(Tokens.sizes.bar.innerWidth * Math.max(0.6, !isNaN(Config.bar.scale) ? Config.bar.scale : 1.0))
+    readonly property int barThickness: BarWidgets.barThickness
 
-    color: Colours.tPalette.m3surfaceContainer
-    radius: Tokens.rounding.full
+    color: Qt.alpha(Colours.tPalette.m3surfaceContainer, Config.bar.widgetBackgroundOpacity)
+    radius: Config.bar.roundedWidgets ? Tokens.rounding.small : Tokens.rounding.full
 
     implicitWidth: isHorizontal ? (icon.implicitWidth + Tokens.padding.medium * 2) : barThickness
     implicitHeight: isHorizontal ? barThickness : (icon.implicitHeight + Tokens.padding.medium * 2)
@@ -45,6 +46,8 @@ StyledRect {
             } else {
                 const vis = Visibilities.getForActive();
                 vis.sidebar = !vis.sidebar;
+                // Opened by the click, so it stays until it is clicked off.
+                vis.sidebarHeld = vis.sidebar;
             }
         }
     }

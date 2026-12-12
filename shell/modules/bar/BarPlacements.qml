@@ -119,7 +119,10 @@ QtObject {
     function setShown(id: string, shown: bool): void {
         if ((root.placementOf(id) !== Placement.OFF) === shown)
             return;
-        root.setPlacement(id, shown ? Placement.BAR : Placement.OFF, shown ? { zone: Placement.BAR_ZONE } : undefined);
+        // No zone on the way back: a switch turns an icon on, it does not move it. The
+        // row it already has keeps the zone the user gave it, so switching off and on
+        // again leaves it where it was.
+        root.setPlacement(id, shown ? Placement.BAR : Placement.OFF, undefined);
     }
 
     // A tray app's own state, which is what the tray draws from.
@@ -138,6 +141,7 @@ QtObject {
             kind: kind,
             beforeId: options?.beforeId ?? "",
             zone: options?.zone,
+            inStatusPill: options?.inStatusPill,
             declaredZone: root.declaredZone(id),
             widgets: BarWidgets.allWidgets,
             zones: root.zones,
@@ -175,5 +179,13 @@ QtObject {
     function resetToDefaults(): void {
         const node = GlobalConfig.bar;
         node.resetOption("entries");
+        // A place is not kept in the row list alone. A status icon switched off is off
+        // through its own switch in the icons list, and a tray app moved out of the box
+        // is held by the tray's lists, so resetting the rows brings back the bar's own
+        // widgets and leaves the pill empty.
+        node.resetOption("statusIcons");
+        node.tray.resetOption("alwaysVisible");
+        node.tray.resetOption("hiddenIcons");
+        node.tray.resetOption("order");
     }
 }

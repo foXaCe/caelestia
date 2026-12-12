@@ -88,6 +88,8 @@ Item {
     /// The Alt+Tab grid layout is a free-floating card rather than a bottom drawer, so
     /// it keeps the overview's detached look instead of sitting on the screen edge.
     readonly property bool launcherDetached: visibilities.launcher && Visibilities.launcherMode === "windows" && Config.tabSwitch.layout === TabSwitchLayout.Grid
+    readonly property bool launcherAtOsLogo: Config.launcher.openAtOsLogo && !root.launcherDetached && root.bar.osIconItem !== null
+    property point osLogoPos: Qt.point(0, 0)
 
     /// Whether this window has to take the keyboard: a panel that owns text fields is
     /// open. The OSD is deliberately absent, because it only ever shows things, and so is
@@ -109,10 +111,38 @@ Item {
         const popH = content.nonAnimHeight;
         const popX = popoutsWrapper.targetX;
         let popY = popoutsWrapper.y;
-        if (bar.isHorizontal && !content.isDetached)
-            popY = bar.position === "bottom" ? root.height - popH : 0;
+        // The popout follows its own panel, which for the dock can be vertical while the
+        // bar is not.
+        if (popoutsWrapper.isHorizontal && !content.isDetached)
+            popY = popoutsWrapper.activePanel.position === "bottom" ? root.height - popH : 0;
         return popX < notifications.x + notifW && popX + popW > notifications.x
             && popY < notifications.y + notifH && popY + popH > notifications.y;
+    }
+
+    /// The corner the notification stack grows out of, as a rectangle. A bar popout that
+    /// opens into it shares the corner with the stack, and the stack is what gives way.
+    readonly property rect notifCornerRect: {
+        const w = notifications.implicitWidth > 0 ? notifications.implicitWidth : Tokens.sizes.notifs.width;
+        const h = notifications.implicitHeight;
+        return Qt.rect(root.notifPosition.endsWith("left") ? 0 : root.width - w, root.notifAtTop ? 0 : root.height - h, w, h);
+    }
+
+    /// How far a popout in that corner pushes the stack: the column sits above the menu (or
+    /// below it, when the stack grows down from the top edge) instead of over the thing the
+    /// user just opened. Measured from the popout and the corner, never from where the stack
+    /// currently is, or the two would chase each other.
+    readonly property real notifPopoutInset: {
+        if (!popoutsWrapper.visible || popoutsWrapper.offsetScale >= 1 || popoutsWrapper.content.isDockPopout)
+            return 0;
+        const content = popoutsWrapper.content;
+        const popW = content.nonAnimWidth;
+        const popH = content.nonAnimHeight;
+        const popX = popoutsWrapper.targetX;
+        const popY = (popoutsWrapper.isHorizontal && !content.isDetached) ? (popoutsWrapper.activePanel.position === "bottom" ? root.height - popH : 0) : popoutsWrapper.y;
+        const corner = root.notifCornerRect;
+        const sharesCorner = popX < corner.x + corner.width && popX + popW > corner.x
+            && popY < corner.y + corner.height && popY + popH > corner.y;
+        return sharesCorner ? popH + Tokens.spacing.medium : 0;
     }
 
     readonly property bool popoutIntersectsSidebar: {
@@ -142,6 +172,13 @@ Item {
     readonly property real dockTopOffset: (dockPanel && dockPanel.position === "top" && !dockPanel.disabled && (dockPanel.visible || dockPanel.shouldBeVisible)) ? dockPanel.visualThickness : 0
     readonly property real barBottomOffset: bar.position === "bottom" ? (bar.visible ? bar.implicitHeight + (bar.isIsland ? bar.islandMargin : 0) : defaultBorder) : defaultBorder
     readonly property real dockBottomOffset: (dockPanel && dockPanel.position === "bottom" && !dockPanel.disabled && (dockPanel.visible || dockPanel.shouldBeVisible)) ? dockPanel.visualThickness : 0
+
+    function updateOsLogoPos(): void {
+        const item = root.bar?.osIconItem;
+        if (!item)
+            return;
+        root.osLogoPos = item.mapToItem(root, item.implicitWidth / 2, item.implicitHeight / 2);
+    }
 
     anchors.fill: parent
     anchors.leftMargin: barLeftOffset + dockLeftOffset
@@ -208,6 +245,29 @@ Item {
         }
     ]
 
+    onLauncherAtOsLogoChanged: {
+        if (launcherAtOsLogo)
+            updateOsLogoPos();
+    }
+
+    Connections {
+        function onLauncherChanged(): void {
+            if (root.visibilities.launcher && root.launcherAtOsLogo)
+                root.updateOsLogoPos();
+        }
+
+        target: root.visibilities
+    }
+
+    Connections {
+        function onPositionChanged(): void {
+            if (root.launcherAtOsLogo)
+                Qt.callLater(root.updateOsLogoPos);
+        }
+
+        target: root.bar
+    }
+
     Item {
         id: osdWrapper
 
@@ -231,32 +291,6 @@ Item {
             sidebarOrSessionVisible: sidebar.visible || session.visible
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
-        }
-    }
-    Notifications.Wrapper {
-        id: notifications
-
-        readonly property string _notifV: root.notifPosition.split("-")[0]
-        readonly property string _notifH: root.notifPosition.split("-")[1]
-        property string vAnchor: _notifV
-        property string hAnchor: _notifH
-
-        visibilities: root.visibilities
-        screen: root.screen
-        sidebarPanel: sidebar
-        room: root.notifRoom
-
-        width: implicitWidth
-        height: implicitHeight
-
-        x: {
-            if (_notifH === "left") return 0;
-            if (_notifH === "right") return Math.max(0, parent.width - implicitWidth);
-            return Math.max(0, (parent.width - implicitWidth) / 2);
-        }
-        y: {
-            if (_notifV === "top") return 0;
-            return Math.max(0, parent.height - implicitHeight);
         }
     }
     Item {
@@ -286,15 +320,46 @@ Item {
     Launcher.Wrapper {
         id: launcher
 
-        property string vAnchor: root.launcherDetached ? "center" : "bottom"
-        property string hAnchor: "center"
+        property string vAnchor: {
+            if (root.launcherDetached)
+                return "center";
+            if (root.launcherAtOsLogo)
+                return (bar.position === "top" || bar.position === "bottom") ? bar.position : "none";
+            return "bottom";
+        }
+        property string hAnchor: {
+            if (root.launcherAtOsLogo)
+                return (bar.position === "left" || bar.position === "right") ? bar.position : "none";
+            return "center";
+        }
 
         screen: root.screen
         visibilities: root.visibilities
         panels: root
         detached: root.launcherDetached
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
+        anchoredToOsLogo: root.launcherAtOsLogo
+        x: {
+            if (!root.launcherAtOsLogo)
+                return (parent.width - width) / 2 + (launcher.isLampActive ? (launcher.edgePanelCenterX - launcher.screenCenterX) * launcher.offsetScale : 0);
+            if (bar.position === "left")
+                return -width * offsetScale;
+            if (bar.position === "right")
+                return parent.width - width * (1 - offsetScale);
+            return Math.max(0, Math.min(parent.width - width, root.osLogoPos.x - width / 2));
+        }
+        y: {
+            if (!root.launcherAtOsLogo) {
+                const bottomMargin = root.launcherDetached
+                    ? Math.max(0, (parent.height - implicitHeight) / 2)
+                    : (launcher.hasEdgePanelBottom ? 0 : -implicitHeight - 5) * offsetScale;
+                return parent.height - height - bottomMargin;
+            }
+            if (bar.position === "top")
+                return -height * offsetScale;
+            if (bar.position === "bottom")
+                return parent.height - height * (1 - offsetScale);
+            return Math.max(0, Math.min(parent.height - height, root.osLogoPos.y - height / 2));
+        }
     }
     // Geometry for the circle the launcher's profile picture sits in. The
     // background is drawn in the window around this rect, so it can join the
@@ -308,7 +373,9 @@ Item {
         width: launcher.avatarSize
         height: width
         x: launcher.x + (launcher.width - width) / 2
-        y: launcher.y + 4 - (height / 2 + 4) * launcher.avatarOpenScale
+        y: launcher.vAnchor === "top"
+            ? (launcher.y + launcher.height - 4 + (4 - height / 2) * launcher.avatarOpenScale)
+            : (launcher.y + 4 - (height / 2 + 4) * launcher.avatarOpenScale)
     }
     Dashboard.Wrapper {
         id: dashboard
@@ -346,6 +413,41 @@ Item {
         dockPanel: root.dockPanel
         borderThickness: root.borderThickness
         visibilities: root.visibilities
+    }
+    // Above the popouts: a notification that arrives while one is open is the thing the user
+    // has not seen yet, and an open network menu was covering it completely. Everything after
+    // this still draws over it, so a toast or the sidebar keeps its place.
+    Notifications.Wrapper {
+        id: notifications
+
+        readonly property string _notifV: root.notifPosition.split("-")[0]
+        readonly property string _notifH: root.notifPosition.split("-")[1]
+        property real popoutInset: root.notifPopoutInset
+        property string vAnchor: _notifV
+        property string hAnchor: _notifH
+
+        visibilities: root.visibilities
+        screen: root.screen
+        sidebarPanel: sidebar
+        room: root.notifRoom
+
+        width: implicitWidth
+        height: implicitHeight
+
+        x: {
+            if (_notifH === "left") return 0;
+            if (_notifH === "right") return Math.max(0, parent.width - implicitWidth);
+            return Math.max(0, (parent.width - implicitWidth) / 2);
+        }
+        y: {
+            if (_notifV === "top") return popoutInset;
+            return Math.max(0, parent.height - implicitHeight - popoutInset);
+        }
+
+        // The bar and stack height already animate. Follow their positions every frame.
+        Behavior on popoutInset {
+            Anim {}
+        }
     }
     Utilities.Wrapper {
         id: utilities

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Caelestia.Config
 import qs.components
+import qs.components.controls
 import qs.services
 import qs.utils
 import qs.modules.nexus.common
@@ -42,12 +43,10 @@ PageBase {
         width: root.cappedWidth
         spacing: Tokens.spacing.large
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Tokens.spacing.extraSmall / 2
+        SettingsSection {
+            title: qsTr("Online sources")
 
             NavRow {
-                first: true
                 icon: "image_search"
                 label: qsTr("Wallhaven")
                 status: qsTr("Download wallpapers from Wallhaven")
@@ -55,7 +54,6 @@ PageBase {
             }
 
             NavRow {
-                last: true
                 icon: "cloud_download"
                 label: qsTr("Online Wallpapers")
                 status: qsTr("Browse and download community wallpapers")
@@ -65,26 +63,15 @@ PageBase {
             }
         }
 
-        SectionHeader {
-            text: qsTr("Library Management")
-        }
+        SettingsSection {
+            title: qsTr("Library management")
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Tokens.spacing.extraSmall / 2
-
-            NavRow {
-                first: true
-                Layout.fillWidth: true
-                visible: !Wallpapers.hasSkwd
-                icon: "info"
-                label: qsTr("skwd-wall not available")
-                status: qsTr("Click to open troubleshooting guide")
+            SectionAction {
+                text: qsTr("Troubleshooting")
                 onClicked: Qt.openUrlExternally("https://github.com/caelestia-kde/caelestia/blob/main/docs/TROUBLESHOOTING.md#710-skwd-wall")
             }
 
             NavRow {
-                first: Wallpapers.hasSkwd
                 icon: "label"
                 label: qsTr("Tags & Filters")
                 status: qsTr("Organize library with custom tags")
@@ -94,7 +81,6 @@ PageBase {
             }
 
             NavRow {
-                last: true
                 icon: "wallpaper"
                 label: qsTr("Open skwd-wall")
                 status: qsTr("Launch the main wallpaper picker interface")

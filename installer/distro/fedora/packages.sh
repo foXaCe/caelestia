@@ -128,7 +128,7 @@ CORE_PACKAGES=(
 
     libqalculate libqalculate-devel libsecret vulkan-headers ksshaskpass libX11-devel
 
-    protobuf-devel protobuf-compiler openssl-devel avahi
+    protobuf-devel protobuf-compiler openssl-devel avahi libicu-devel
 )
 
 SHELL_PACKAGES=(
@@ -151,7 +151,7 @@ UTILITY_PACKAGES=(
 
 COPR_CORE=(app2unit libcava)
 COPR_SHELL=(quickshell-git matugen skwd-wall-v2 skwd-lens skwd-paper-plasma plasma-audio-visualizer)
-COPR_UTILS=()
+COPR_UTILS=(gpu-screen-recorder)
 
 PACKAGES=()
 COPR_PKGS=()

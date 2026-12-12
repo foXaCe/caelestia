@@ -14,14 +14,7 @@ Popup {
     property int delay: 500
     property int timeout: 0
 
-    // A tooltip is a hint, not a paragraph: cap the content and wrap, so a long string
-    // cannot draw itself off the edge of whatever it was anchored to. The floor keeps the
-    // width inside the parent, which is what lets updatePosition clamp in one step.
-    readonly property real _maxContentWidth: {
-        const available = (root.parent ? root.parent.width : root.width) - Tokens.padding.medium * 4;
-        return Math.max(Tokens.padding.medium, Math.min(available, 360));
-    }
-
+    property real _maxContentWidth: 360
     property bool tooltipVisible: false
     property Timer showTimer: Timer {
         interval: root.delay
@@ -30,6 +23,16 @@ Popup {
     property Timer hideTimer: Timer {
         interval: root.timeout
         onTriggered: root.tooltipVisible = false
+    }
+
+    function _updateMaxContentWidth(): void {
+        const parentWidth = root.parent ? root.parent.width : 0;
+        if (parentWidth <= 0) {
+            root._maxContentWidth = 360;
+            return;
+        }
+        const padding = Tokens.padding.medium;
+        root._maxContentWidth = Math.max(padding, Math.min(parentWidth - padding * 4, 360));
     }
 
     function updatePosition() {
@@ -88,12 +91,16 @@ Popup {
     margins: 0
     background: Item {}
 
+    onParentChanged: root._updateMaxContentWidth()
+
     onTooltipVisibleChanged: {
         if (tooltipVisible) {
+            root._updateMaxContentWidth();
             Qt.callLater(updatePosition);
         }
     }
     Component.onCompleted: {
+        root._updateMaxContentWidth();
         if (tooltipVisible) {
             updatePosition();
         }
@@ -120,7 +127,9 @@ Popup {
     contentItem: StyledRect {
         id: tooltipRect
 
-        implicitWidth: Math.min(tooltipMetrics.width, root._maxContentWidth) + Tokens.padding.medium * 2
+        readonly property real _contentWidth: Math.min(Math.ceil(tooltipMeasure.implicitWidth), root._maxContentWidth)
+
+        implicitWidth: _contentWidth + Tokens.padding.medium * 2
         implicitHeight: tooltipText.implicitHeight + Tokens.padding.large
 
         color: Colours.palette.m3surfaceContainerHighest
@@ -134,11 +143,12 @@ Popup {
             level: 3
         }
 
-        // Measures the unwrapped string, so the rect can cap the text without the
-        // text's own implicitWidth feeding back into the width that caps it.
-        TextMetrics {
-            id: tooltipMetrics
+        // Hidden StyledText avoids TextMetrics' ink-box under-measurement on CJK glyphs
+        // and prevents tooltipText's capped width from feeding back into its implicitWidth.
+        StyledText {
+            id: tooltipMeasure
 
+            visible: false
             font: tooltipText.font
             text: root.text
         }
@@ -148,7 +158,7 @@ Popup {
 
             anchors.centerIn: parent
 
-            width: Math.min(tooltipMetrics.width, root._maxContentWidth)
+            width: tooltipRect._contentWidth
             wrapMode: Text.WordWrap
             text: root.text
             color: Colours.palette.m3onSurface
@@ -193,5 +203,13 @@ Popup {
         }
 
         target: root.target
+    }
+
+    Connections {
+        function onWidthChanged(): void {
+            root._updateMaxContentWidth();
+        }
+
+        target: root.parent
     }
 }
