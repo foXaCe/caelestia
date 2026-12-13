@@ -427,4 +427,15 @@ test_a_run_that_never_started_is_reported() {
     assert_file_contains "$STATUS" 'root.action("terminal"' "and offers the terminal as the way through"
 }
 
+# The timer only counts. A notify-send from it was the one string no catalogue could
+# reach, and the daemon that would display it is this shell: so the shell says it.
+test_the_timer_leaves_the_wording_to_the_shell() {
+    local timer="$REPO_ROOT/src/bin/caelestia-check-updates"
+
+    assert_file_not_contains "$timer" 'notify-send' "the timer no longer builds the text"
+    assert_file_contains "$timer" 'update-notice' "it leaves the counts in a one-shot record"
+    assert_file_contains "$CHECKER" 'announcePending' "which the shell announces"
+    assert_file_contains "$CHECKER" 'qsTr("Install updates")' "with the action it offers"
+}
+
 run_tests

@@ -21942,6 +21942,34 @@ La barre disparaît pendant son exécution : le bureau et le panneau de Plasma r
         <source>Tag</source>
         <translation>Étiquette</translation>
     </message>
+    <message>
+        <source>System and UI updates available</source>
+        <translation>Mises à jour système et interface disponibles</translation>
+    </message>
+    <message>
+        <source>Caelestia updates available</source>
+        <translation>Mises à jour Caelestia disponibles</translation>
+    </message>
+    <message>
+        <source>System updates available</source>
+        <translation>Mises à jour système disponibles</translation>
+    </message>
+    <message>
+        <source>%1 UI commits and %2 system packages.</source>
+        <translation>%1 commits d’interface et %2 paquets système.</translation>
+    </message>
+    <message>
+        <source>%1 new commits on %2 branch.</source>
+        <translation>%1 nouveaux commits sur la branche %2.</translation>
+    </message>
+    <message>
+        <source>%1 new system packages.</source>
+        <translation>%1 nouveaux paquets système.</translation>
+    </message>
+    <message>
+        <source>Install updates</source>
+        <translation>Installer les mises à jour</translation>
+    </message>
 </context>
 <context>
     <name>UpdateConfirmDialog</name>

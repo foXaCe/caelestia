@@ -8,6 +8,7 @@ import Quickshell.Io
 import Caelestia
 import Caelestia.Config
 import qs.services
+import qs.utils
 
 Singleton {
     id: root
@@ -46,6 +47,9 @@ Singleton {
     /// login should see rather than the same popup again.
     property double lastResultAtMs: 0
     property string stagedLabel: ""
+    /// The notification the timer's last report raised, kept so the next report replaces
+    /// it instead of stacking beside it.
+    property var noticeNotification: null
 
     /// What the running updater is doing, from the record it writes as it goes. The
     /// terminal that starts it may not be watched, and the shell that started it is
@@ -56,6 +60,14 @@ Singleton {
     property double progressAtMs: 0
 
     readonly property real progressFraction: root.progressTotal > 0 ? Math.min(1, root.progressIndex / root.progressTotal) : 0
+
+    /// How long after it was written a result is still worth a popup. The update restarts
+    /// the shell, so this window has to cover a start that arrives just after the record.
+    readonly property int resultAnnounceWindowMs: 180000
+
+    /// How old a notice may be and still be worth a popup: the timer writes one and the
+    /// shell may be starting behind it.
+    readonly property int noticeWindowMs: 600000
 
     readonly property string stateDir: `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/caelestia`
 
@@ -130,10 +142,6 @@ Singleton {
         };
     }
 
-    /// How long after it was written a result is still worth a popup. The update restarts
-    /// the shell, so this window has to cover a start that arrives just after the record.
-    readonly property int resultAnnounceWindowMs: 180000
-
     /// The updater used to raise this notification itself, in English, through
     /// notify-send - which only ever reaches the user while this shell is running to
     /// display it, and whose text therefore could not be translated. The shell already
@@ -150,6 +158,49 @@ Singleton {
             summary: card.title,
             body: card.detail,
             materialIcon: card.icon
+        });
+    }
+
+    /// A notice is `commits|packages|branch|time`, written by caelestia-check-updates
+    /// when it finds more than it found last time.
+    function parseNotice(line): var {
+        const parts = line.trim().split("|");
+        if (parts.length < 4)
+            return null;
+        return {
+            commits: parseInt(parts[0]) || 0,
+            packages: parseInt(parts[1]) || 0,
+            branch: parts[2] || "",
+            atMs: (parseFloat(parts[3]) || 0) * 1000
+        };
+    }
+
+    /// Says what the timer found. The timer only counts; the shell is the notification
+    /// daemon and the only party that can word the result in the user's language, so it
+    /// does, through the same catalogue as the rest of the UI.
+    function announcePending(notice): void {
+        if (notice === null || (notice.commits === 0 && notice.packages === 0))
+            return;
+        if (Date.now() - notice.atMs > root.noticeWindowMs)
+            return;
+
+        const both = notice.commits > 0 && notice.packages > 0;
+        const title = both ? qsTr("System and UI updates available") : notice.commits > 0 ? qsTr("Caelestia updates available") : qsTr("System updates available");
+        const body = both ? qsTr("%1 UI commits and %2 system packages.").arg(notice.commits).arg(notice.packages) : notice.commits > 0 ? qsTr("%1 new commits on %2 branch.").arg(notice.commits).arg(notice.branch) : qsTr("%1 new system packages.").arg(notice.packages);
+
+        if (root.noticeNotification)
+            root.noticeNotification.close();
+
+        root.noticeNotification = Notifs.addShellNotification({
+            appName: qsTr("Caelestia"),
+            summary: title,
+            body: body,
+            materialIcon: "system_update_alt",
+            actions: [{
+                    identifier: "run",
+                    text: qsTr("Install updates"),
+                    invoke: () => Quickshell.execDetached([Paths.bin("caelestia"), "shell", "toggleNexus"])
+                }]
         });
     }
 
@@ -940,6 +991,21 @@ exit 1
             root.progressAtMs = (parseFloat(parts[3]) || 0) * 1000;
         }
         onLoadFailed: root.progressTotal = 0
+    }
+
+    // The timer's one shot. It says what it found and the shell says it out loud, then
+    // removes the file: a notice is news once, not an item to repeat at every login.
+    FileView {
+        id: noticeFile
+
+        path: `${root.stateDir}/update-notice`
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            root.announcePending(root.parseNotice(text()));
+            Quickshell.execDetached(["rm", "-f", `${root.stateDir}/update-notice`]);
+        }
     }
 
     Timer {
