@@ -5515,7 +5515,7 @@
         <translation>Coller</translation>
     </message>
     <message>
-        <location line="+1" />
+        <location line="+2" />
         <source>Add Widget</source>
         <translation>Ajouter un widget</translation>
     </message>
@@ -5595,6 +5595,11 @@
         <source>Empty</source>
         <translation>Vide</translation>
     </message>
+    <message>
+        <location line="-292" />
+        <source>Create New</source>
+        <translation>Créer un nouveau</translation>
+    </message>
 </context>
 <context>
     <name>ContextMenuStore</name>
@@ -5604,7 +5609,7 @@
         <translation>Coller</translation>
     </message>
     <message>
-        <location line="+2" />
+        <location line="+3" />
         <source>Icons</source>
         <translation>Icônes</translation>
     </message>
@@ -5659,15 +5664,20 @@
         <translation>Contours des widgets</translation>
     </message>
     <message>
-        <location line="+5" />
-        <location line="+74" />
+        <location line="+9" />
+        <location line="+80" />
         <source>Widgets</source>
         <translation>Widgets</translation>
     </message>
     <message>
-        <location line="-46" />
+        <location line="-52" />
         <source>Icon</source>
         <translation>Icône</translation>
+    </message>
+    <message>
+        <location line="-32" />
+        <source>Create New</source>
+        <translation>Créer un nouveau</translation>
     </message>
 </context>
 <context>
@@ -6228,7 +6238,7 @@
 <context>
     <name>DesktopContextMenu</name>
     <message>
-        <location filename="../modules/background/DesktopContextMenu.qml" line="+109" />
+        <location filename="../modules/background/DesktopContextMenu.qml" line="+113" />
         <source>Done Editing Widgets</source>
         <translation>Terminer la modification des widgets</translation>
     </message>
@@ -6248,7 +6258,7 @@
         <translation>Déverrouiller tous les widgets</translation>
     </message>
     <message>
-        <location line="+52" />
+        <location line="+77" />
         <source>Widgets</source>
         <translation>Widgets</translation>
     </message>
@@ -6384,7 +6394,7 @@
 <context>
     <name>DesktopIcons</name>
     <message>
-        <location filename="../modules/background/DesktopIcons.qml" line="+721" />
+        <location filename="../modules/background/DesktopIcons.qml" line="+734" />
         <location line="+3" />
         <source>Group</source>
         <translation>Groupe</translation>
@@ -6408,9 +6418,19 @@
         <translation>Échec de l'opération sur le fichier</translation>
     </message>
     <message>
-        <location line="+647" />
+        <location line="+682" />
         <source>%1 could not complete the request</source>
         <translation>%1 n'a pas pu exécuter la requête</translation>
+    </message>
+    <message>
+        <location line="-647" />
+        <source>Could not create the folder</source>
+        <translation>Impossible de créer le dossier</translation>
+    </message>
+    <message>
+        <location line="+0" />
+        <source>Could not create the file</source>
+        <translation>Impossible de créer le fichier</translation>
     </message>
 </context>
 <context>
@@ -10715,6 +10735,54 @@ Cliquez pour continuer</translation>
         <location line="+1" />
         <source>Install plasma-desktop to set the system proxy</source>
         <translation>Installez plasma-desktop pour configurer le proxy système</translation>
+    </message>
+</context>
+<context>
+    <name>NewFileTemplates</name>
+    <message>
+        <location filename="../services/NewFileTemplates.qml" line="+21" />
+        <source>Folder…</source>
+        <translation>Dossier…</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Text File…</source>
+        <translation>Fichier texte…</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Empty File…</source>
+        <translation>Fichier vide…</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>HTML File…</source>
+        <translation>Fichier HTML…</translation>
+    </message>
+    <message>
+        <location line="-3" />
+        <source>New Folder</source>
+        <translation>Nouveau dossier</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Text File</source>
+        <translation>Fichier texte</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Empty File</source>
+        <translation>Fichier vide</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>HTML File</source>
+        <translation>Fichier HTML</translation>
+    </message>
+    <message>
+        <location line="+52" />
+        <source>New Document</source>
+        <translation>Nouveau document</translation>
     </message>
 </context>
 <context>
@@ -18474,7 +18542,7 @@ Cliquez pour continuer</translation>
     <message>
         <location filename="../modules/dashboard/performance/ProcessCard.qml" line="+56" />
         <source>Collecting data...</source>
-        <translation>Collecte des données...</translation>
+        <translation>Collecte des données…</translation>
     </message>
 </context>
 <context>
@@ -18775,7 +18843,8 @@ Check that %1 shows this code before accepting: %2</source>
     <message numerus="yes">
         <location line="+1" />
         <source>%n transfer(s) recorded</source>
-        <translation><numerusform>%n transfert enregistré</numerusform>
+        <translation>
+            <numerusform>%n transfert enregistré</numerusform>
             <numerusform>%n transferts enregistrés</numerusform>
         </translation>
     </message>
@@ -21958,6 +22027,10 @@ La barre disparaît pendant son exécution : le bureau et le panneau de Plasma r
         <source>%1 and %2.</source>
         <translation>%1 et %2.</translation>
     </message>
+    <message>
+        <source>Install updates</source>
+        <translation>Installer les mises à jour</translation>
+    </message>
     <message numerus="yes">
         <source>%n UI commit(s)</source>
         <translation>
@@ -21985,10 +22058,6 @@ La barre disparaît pendant son exécution : le bureau et le panneau de Plasma r
             <numerusform>%n nouveau paquet système.</numerusform>
             <numerusform>%n nouveaux paquets système.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Install updates</source>
-        <translation>Installer les mises à jour</translation>
     </message>
 </context>
 <context>
@@ -24440,4 +24509,4 @@ La barre disparaît pendant son exécution : le bureau et le panneau de Plasma r
         <translation>Inconnu</translation>
     </message>
 </context>
-</TS>
+<context><name>ScreenshotAction</name><message><source>Screenshot</source><translation>Capture d'écran</translation></message><message><source>Screenshot Captured</source><translation>Capture d'écran enregistrée</translation></message><message><source>Saved to %1</source><translation>Enregistrée dans %1</translation></message><message><source>Open</source><translation>Ouvrir</translation></message><message><source>Open Folder</source><translation>Ouvrir le dossier</translation></message><message><source>Text Recognized</source><translation>Texte reconnu</translation></message></context></TS>
