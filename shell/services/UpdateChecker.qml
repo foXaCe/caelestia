@@ -184,9 +184,17 @@ Singleton {
         if (Date.now() - notice.atMs > root.noticeWindowMs)
             return;
 
+        // Each count gets its own numerus string so a language can inflect it: French
+        // needs "1 nouveau commit" where English needs "1 new commit" and "2 new commits".
         const both = notice.commits > 0 && notice.packages > 0;
         const title = both ? qsTr("System and UI updates available") : notice.commits > 0 ? qsTr("Caelestia updates available") : qsTr("System updates available");
-        const body = both ? qsTr("%1 UI commits and %2 system packages.").arg(notice.commits).arg(notice.packages) : notice.commits > 0 ? qsTr("%1 new commits on %2 branch.").arg(notice.commits).arg(notice.branch) : qsTr("%1 new system packages.").arg(notice.packages);
+        let body;
+        if (both)
+            body = qsTr("%1 and %2.").arg(qsTr("%n UI commit(s)", "", notice.commits)).arg(qsTr("%n system package(s)", "", notice.packages));
+        else if (notice.commits > 0)
+            body = qsTr("%n new commit(s) on %1 branch.", "", notice.commits).arg(notice.branch);
+        else
+            body = qsTr("%n new system package(s).", "", notice.packages);
 
         if (root.noticeNotification)
             root.noticeNotification.close();

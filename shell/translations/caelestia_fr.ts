@@ -21955,16 +21955,36 @@ La barre disparaît pendant son exécution : le bureau et le panneau de Plasma r
         <translation>Mises à jour système disponibles</translation>
     </message>
     <message>
-        <source>%1 UI commits and %2 system packages.</source>
-        <translation>%1 commits d’interface et %2 paquets système.</translation>
+        <source>%1 and %2.</source>
+        <translation>%1 et %2.</translation>
     </message>
-    <message>
-        <source>%1 new commits on %2 branch.</source>
-        <translation>%1 nouveaux commits sur la branche %2.</translation>
+    <message numerus="yes">
+        <source>%n UI commit(s)</source>
+        <translation>
+            <numerusform>%n commit d’interface</numerusform>
+            <numerusform>%n commits d’interface</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 new system packages.</source>
-        <translation>%1 nouveaux paquets système.</translation>
+    <message numerus="yes">
+        <source>%n system package(s)</source>
+        <translation>
+            <numerusform>%n paquet système</numerusform>
+            <numerusform>%n paquets système</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n new commit(s) on %1 branch.</source>
+        <translation>
+            <numerusform>%n nouveau commit sur la branche %1.</numerusform>
+            <numerusform>%n nouveaux commits sur la branche %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n new system package(s).</source>
+        <translation>
+            <numerusform>%n nouveau paquet système.</numerusform>
+            <numerusform>%n nouveaux paquets système.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Install updates</source>
