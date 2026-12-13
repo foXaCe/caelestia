@@ -32,7 +32,9 @@ UPDATE_LABEL="main"
 
 record_result() { # <status> <label> [code] [logout]
     mkdir -p "$STATE_DIR" 2>/dev/null || return 0
-    printf '%s|%s|%s|%s\n' "$1" "$2" "${3:-0}" "${4:-0}" > "$STATE_DIR/last-update" 2>/dev/null || true
+    # Same layout as caelestia-update's record, time included, so the shell announces one
+    # result the same way whichever entry point produced it.
+    printf '%s|%s|%s|%s|%s\n' "$1" "$2" "${3:-0}" "${4:-0}" "$(date +%s)" > "$STATE_DIR/last-update" 2>/dev/null || true
 }
 
 # A step that fails is news too. Without a record the page goes back to offering the

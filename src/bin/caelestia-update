@@ -23,7 +23,9 @@ warn() { echo "[WARN]  $*"; }
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
 record() { # <file> <status> <label> [code] [logout]
     mkdir -p "$STATE_DIR" 2>/dev/null || return 0
-    printf '%s|%s|%s|%s\n' "$2" "$3" "${4:-0}" "${5:-0}" > "$STATE_DIR/$1" 2>/dev/null || true
+    # The time is part of the record because the shell only announces an outcome that is
+    # still news: without it, a login an hour later would replay the notification.
+    printf '%s|%s|%s|%s|%s\n' "$2" "$3" "${4:-0}" "${5:-0}" "$(date +%s)" > "$STATE_DIR/$1" 2>/dev/null || true
 }
 
 # What the run is doing, where the shell can read it. The terminal that starts this may
@@ -536,11 +538,6 @@ ask_yes_no() {
     [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 
-notify_update() {
-    command -v notify-send >/dev/null 2>&1 || return 0
-    notify-send -a "Caelestia Update" -i system-software-update -u normal "Caelestia updated" "${1:-}" 2>/dev/null || true
-}
-
 log_out_now() {
     if [[ -n "${CAELESTIA_LOGOUT_CMD:-}" ]]; then
         eval "$CAELESTIA_LOGOUT_CMD"
@@ -589,7 +586,10 @@ fi
 if [[ "${CAELESTIA_SKIP_BUILD:-0}" == "1" ]]; then
     info "Build skipped; the running shell is already what is installed."
 elif [[ "$SHELL_CHANGED" -eq 1 ]]; then
-    notify_update "Log out to load the new shell: it was rebuilt and a restart alone leaves it on the old plugin."
+    # No notification here: the shell announces the outcome itself, in the user's language,
+    # from the record this run writes. A popup raised from here would be the one string the
+    # shell cannot translate, and the restart would take it down with the old instance.
+    #
     # A logout closes everything the user has open, so it is never taken on their behalf; it
     # is reported instead, and the page says so after the restart.
     if ask_yes_no "The shell itself was rebuilt. Restarting it is not enough, so log out to load it. Log out now? [y/N] "; then
@@ -600,7 +600,6 @@ elif [[ "$SHELL_CHANGED" -eq 1 ]]; then
         info "Log out when convenient to load the new shell."
     fi
 else
-    notify_update "Restarting the shell to load it."
     # Nothing is lost by restarting the shell, and a run the shell started has nobody to
     # answer a prompt: it restarts, which is what asking for the update meant.
     if [ "$INTERACTIVE" -eq 0 ] || ask_yes_no "Restart the Caelestia shell to load the update? [y/N] "; then

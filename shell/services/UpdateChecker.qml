@@ -41,6 +41,10 @@ Singleton {
     property string lastResultLabel: ""
     property string lastResultCode: ""
     property bool lastResultLogout: false
+    /// When the updater wrote that result, in epoch milliseconds. Only a fresh one is
+    /// announced: the record outlives the restart, so the card in the bar is what a later
+    /// login should see rather than the same popup again.
+    property double lastResultAtMs: 0
     property string stagedLabel: ""
 
     /// What the running updater is doing, from the record it writes as it goes. The
@@ -106,10 +110,13 @@ Singleton {
         root.lastResultLabel = "";
         root.lastResultCode = "";
         root.lastResultLogout = false;
+        root.lastResultAtMs = 0;
         Quickshell.execDetached(["rm", "-f", `${root.stateDir}/last-update`]);
     }
 
-    /// A record is `status|label|code|logout`, written by caelestia-update when it finished.
+    /// A record is `status|label|code|logout|time`, written by caelestia-update when it
+    /// finished. The time is the fifth field so a record written before it existed still
+    /// parses; those results are simply never announced.
     function parseRecord(line): var {
         const parts = line.trim().split("|");
         if (parts.length < 2 || parts[0] === "")
@@ -118,8 +125,32 @@ Singleton {
             status: parts[0],
             label: parts[1],
             code: parts.length > 2 ? parts[2] : "",
-            logout: parts.length > 3 && parts[3] === "1"
+            logout: parts.length > 3 && parts[3] === "1",
+            atMs: parts.length > 4 ? (parseFloat(parts[4]) || 0) * 1000 : 0
         };
+    }
+
+    /// How long after it was written a result is still worth a popup. The update restarts
+    /// the shell, so this window has to cover a start that arrives just after the record.
+    readonly property int resultAnnounceWindowMs: 180000
+
+    /// The updater used to raise this notification itself, in English, through
+    /// notify-send - which only ever reaches the user while this shell is running to
+    /// display it, and whose text therefore could not be translated. The shell already
+    /// describes the outcome for the bar, so it announces the same words here.
+    function announceResult(): void {
+        if (root.lastResultStatus === "" || root.lastResultAtMs <= 0)
+            return;
+        if (Date.now() - root.lastResultAtMs > root.resultAnnounceWindowMs)
+            return;
+
+        const card = UpdateStatus.current;
+        Notifs.addShellNotification({
+            appName: qsTr("Caelestia"),
+            summary: card.title,
+            body: card.detail,
+            materialIcon: card.icon
+        });
     }
 
     // The updater runs in a terminal this shell only spawns, so the lock
@@ -866,12 +897,15 @@ exit 1
             root.lastResultLabel = record === null ? "" : record.label;
             root.lastResultCode = record === null ? "" : record.code;
             root.lastResultLogout = record !== null && record.logout;
+            root.lastResultAtMs = record === null ? 0 : record.atMs;
+            root.announceResult();
         }
         onLoadFailed: {
             root.lastResultStatus = "";
             root.lastResultLabel = "";
             root.lastResultCode = "";
             root.lastResultLogout = false;
+            root.lastResultAtMs = 0;
         }
     }
 
